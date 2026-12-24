@@ -66,4 +66,4 @@ flutter {
     source = "../.."
 }
 
- dependencies { implementation("com.google.android.libraries.places:places:4.2.0") }
+ dependencies { implementation("com.google.android.libraries.places:places:4.2.0"); implementation("com.google.android.material:material:1.12.0") }
