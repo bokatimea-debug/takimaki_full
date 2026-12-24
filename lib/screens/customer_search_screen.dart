@@ -1,3 +1,4 @@
+import '../widgets/google_address_field.dart';
 import '../widgets/taki_app_bar.dart';
 
 import "package:flutter/material.dart";
@@ -506,10 +507,9 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
               ),
             ],
             const SizedBox(height: 12),
-            TextField(
+            GoogleAddressField(
               key: _addressKey,
               controller: _addressController,
-              textCapitalization: TextCapitalization.words,
               decoration: InputDecoration(
                 errorText: _errors['address'],
                 labelText: "Cím kiválasztása",

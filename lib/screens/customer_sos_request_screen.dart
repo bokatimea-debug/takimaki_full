@@ -1,3 +1,4 @@
+import '../widgets/google_address_field.dart';
 import 'package:flutter/material.dart';
 
 import '../services/local_marketplace_store.dart';
@@ -136,9 +137,8 @@ class _CustomerSosRequestScreenState extends State<CustomerSosRequestScreen> {
               label: Text(_service ?? 'Szolgáltatás kiválasztása'),
             ),
             const SizedBox(height: 12),
-            TextField(
+            GoogleAddressField(
               controller: _address,
-              textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(
                 labelText: 'Pontos cím', prefixIcon: Icon(Icons.location_on_outlined),
               ),

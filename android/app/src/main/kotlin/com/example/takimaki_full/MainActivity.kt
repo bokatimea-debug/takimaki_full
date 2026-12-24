@@ -30,6 +30,33 @@ class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "takimaki/places").setMethodCallHandler { call, result ->
+            try {
+                val key = getString(R.string.google_maps_api_key)
+                if (key.isBlank() || key.startsWith("YOUR_")) { result.error("config", "Google Places nincs konfigurálva.", null); return@setMethodCallHandler }
+                if (!com.google.android.libraries.places.api.Places.isInitialized()) com.google.android.libraries.places.api.Places.initializeWithNewPlacesApiEnabled(applicationContext, key)
+                val client = com.google.android.libraries.places.api.Places.createClient(this)
+                when (call.method) {
+                    "suggest" -> {
+                        val request = com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest.builder().setQuery(call.argument<String>("query") ?: "").setCountries("HU").build()
+                        client.findAutocompletePredictions(request).addOnSuccessListener { response ->
+                            result.success(response.autocompletePredictions.map { mapOf("id" to it.placeId, "text" to it.getFullText(null).toString()) })
+                        }.addOnFailureListener { result.error("places", it.message, null) }
+                    }
+                    "detail" -> {
+                        val fields = listOf(com.google.android.libraries.places.api.model.Place.Field.LOCATION, com.google.android.libraries.places.api.model.Place.Field.FORMATTED_ADDRESS)
+                        val request = com.google.android.libraries.places.api.net.FetchPlaceRequest.builder(call.argument<String>("id") ?: "", fields).build()
+                        client.fetchPlace(request).addOnSuccessListener { response ->
+                            val place = response.place
+                            val location = place.location
+                            if (location == null) result.error("places", "Nincs koordináta.", null)
+                            else result.success(mapOf("lat" to location.latitude, "lng" to location.longitude, "address" to place.formattedAddress))
+                        }.addOnFailureListener { result.error("places", it.message, null) }
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) { result.error("places", e.message, null) }
+        }
         deviceChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "takimaki/device")
         deviceChannel!!.setMethodCallHandler { call, result ->
             try {

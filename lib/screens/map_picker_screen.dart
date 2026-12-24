@@ -1,3 +1,4 @@
+import '../widgets/google_address_field.dart';
 import '../widgets/taki_app_bar.dart';
 import 'package:flutter/material.dart';
 
@@ -40,17 +41,16 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
           icon: Icons.location_on_outlined,
           title: 'Hol legyen a munka?',
           subtitle:
-              'Írd be a pontos címet. A címjavaslatokhoz Google Maps-konfiguráció szükséges.',
+              'Írd be a címet, majd válassz a Google címjavaslatai közül.',
         ),
         const SizedBox(height: 24),
         TakiPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TextField(
+              GoogleAddressField(
                 controller: _address,
                 autofocus: true,
-                textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(
                   labelText: 'Cím',
                   hintText: 'Budapest, Példa utca 12.',
