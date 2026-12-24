@@ -10,6 +10,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(
     () => SharedPreferences.setMockInitialValues({
+      // These tests exercise matching, not holiday availability. Keep them
+      // independent of the calendar date on the CI runner.
+      'provider_holidays': true,
       'customer_first_name': 'Tímea',
       'customer_last_name': 'Boka',
       'provider_first_name': 'Anna Mária',
