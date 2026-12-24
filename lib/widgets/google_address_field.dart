@@ -15,15 +15,27 @@ class GoogleAddressField extends StatefulWidget {
 class _GoogleAddressFieldState extends State<GoogleAddressField> {
   static const _channel = MethodChannel('takimaki/places');
   Timer? _timer;
+  Timer? _deadline;
+  void _cancelPending() { _timer?.cancel(); _deadline?.cancel(); }
+  Future<T?> _request<T>(Future<T?> future) {
+    final completer = Completer<T?>();
+    _deadline?.cancel();
+    final deadline = Timer(const Duration(seconds: 8), () {
+      if (!completer.isCompleted) completer.completeError(TimeoutException('Places'));
+    });
+    _deadline = deadline;
+    future.then((value) { deadline.cancel(); if (!completer.isCompleted) completer.complete(value); }, onError: (Object error, StackTrace stack) { deadline.cancel(); if (!completer.isCompleted) completer.completeError(error, stack); });
+    return completer.future;
+  }
   int _revision = 0;
   List<Map<dynamic, dynamic>> _suggestions = [];
   String? _error;
   LatLng? _point;
   bool _busy = false;
   @override
-  void dispose() { _timer?.cancel(); _revision++; super.dispose(); }
+  void dispose() { _cancelPending(); _revision++; super.dispose(); }
   void _changed(String value) {
-    _timer?.cancel();
+    _cancelPending();
     final revision = ++_revision;
     setState(() { _point = null; _suggestions = []; _error = null; _busy = false; });
     if (value.trim().length < 3) return;
@@ -31,7 +43,7 @@ class _GoogleAddressFieldState extends State<GoogleAddressField> {
       if (!mounted) return;
       setState(() => _busy = true);
       try {
-        final response = await _channel.invokeListMethod<Map<dynamic,dynamic>>('suggest', {'query': value.trim()}).timeout(const Duration(seconds: 8));
+        final response = await _request(_channel.invokeListMethod<Map<dynamic,dynamic>>('suggest', {'query': value.trim()}));
         if (!mounted || revision != _revision) return;
         setState(() { _suggestions = response ?? []; _busy = false; });
       } catch (_) {
@@ -41,13 +53,13 @@ class _GoogleAddressFieldState extends State<GoogleAddressField> {
     });
   }
   Future<void> _select(Map<dynamic,dynamic> item) async {
-    _timer?.cancel();
+    _cancelPending();
     final revision = ++_revision;
     widget.controller.text = item['text'].toString();
     FocusScope.of(context).unfocus();
     setState(() { _suggestions = []; _busy = true; _error = null; });
     try {
-      final result = await _channel.invokeMapMethod<String,dynamic>('detail', {'id': item['id']}).timeout(const Duration(seconds: 8));
+      final result = await _request(_channel.invokeMapMethod<String,dynamic>('detail', {'id': item['id']}));
       if (!mounted || revision != _revision) return;
       if (result == null) throw StateError('No location');
       final point = LatLng((result['lat'] as num).toDouble(), (result['lng'] as num).toDouble());
