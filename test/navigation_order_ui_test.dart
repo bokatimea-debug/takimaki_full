@@ -165,6 +165,9 @@ void main() {
   });
   setUp(
     () => SharedPreferences.setMockInitialValues({
+      // These tests exercise matching, not holiday availability. Keep them
+      // independent of the calendar date on the CI runner.
+      'provider_holidays': true,
       'active_role': 'customer',
       'customer_first_name': 'Tímea',
       'customer_last_name': 'Boka',
