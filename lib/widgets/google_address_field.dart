@@ -31,7 +31,7 @@ class _GoogleAddressFieldState extends State<GoogleAddressField> {
       if (!mounted) return;
       setState(() => _busy = true);
       try {
-        final response = await _channel.invokeListMethod<Map<dynamic,dynamic>>('suggest', {'query': value.trim()});
+        final response = await _channel.invokeListMethod<Map<dynamic,dynamic>>('suggest', {'query': value.trim()}).timeout(const Duration(seconds: 8));
         if (!mounted || revision != _revision) return;
         setState(() { _suggestions = response ?? []; _busy = false; });
       } catch (_) {
@@ -47,7 +47,7 @@ class _GoogleAddressFieldState extends State<GoogleAddressField> {
     FocusScope.of(context).unfocus();
     setState(() { _suggestions = []; _busy = true; _error = null; });
     try {
-      final result = await _channel.invokeMapMethod<String,dynamic>('detail', {'id': item['id']});
+      final result = await _channel.invokeMapMethod<String,dynamic>('detail', {'id': item['id']}).timeout(const Duration(seconds: 8));
       if (!mounted || revision != _revision) return;
       if (result == null) throw StateError('No location');
       final point = LatLng((result['lat'] as num).toDouble(), (result['lng'] as num).toDouble());
@@ -80,7 +80,7 @@ class _GoogleAddressFieldState extends State<GoogleAddressField> {
       TextField(controller: widget.controller, autofocus: widget.autofocus,
         textCapitalization: TextCapitalization.words, onChanged: _changed,
         decoration: widget.decoration.copyWith(suffixIcon: IconButton(icon: const Icon(Icons.map_outlined), tooltip: 'Térkép', onPressed: _showMap))),
-      if (_busy) const LinearProgressIndicator(),
+      if (_busy) const LinearProgressIndicator(value: 0.5),
       if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
       for (final item in _suggestions.take(5))
         ListTile(dense: true, leading: const Icon(Icons.location_on_outlined), title: Text(item['text'].toString()), onTap: () => _select(item)),
