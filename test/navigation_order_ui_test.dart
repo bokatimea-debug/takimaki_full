@@ -22,7 +22,7 @@ import 'package:takimaki_full/theme.dart';
 
 const captureKey = ValueKey('capture');
 final nav = GlobalKey<NavigatorState>();
-final future = DateTime.now().add(const Duration(days: 2));
+final future = DateTime.now().add(const Duration(days: 4));
 Map<String, dynamic> order() => {
   'id': 'r1',
   'request_id': 'r1',
