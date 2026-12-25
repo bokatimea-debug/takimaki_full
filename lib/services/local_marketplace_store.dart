@@ -72,6 +72,10 @@ class LocalMarketplaceStore {
     int durationMinutes = 60,
     bool isExpress = false,
   }) async {
+    final now = DateTime.now();
+    if (isExpress && (dateTime.isBefore(now.add(const Duration(hours: 1))) || dateTime.isAfter(now.add(const Duration(hours: 72))))) {
+      throw StateError('Az expressz rendelés kezdése 1–72 órán belül lehet.');
+    }
     final prefs = await SharedPreferences.getInstance();
     final lastName = prefs.getString('customer_last_name') ?? '';
     final firstName = prefs.getString('customer_first_name') ?? '';
@@ -114,7 +118,7 @@ class LocalMarketplaceStore {
       if (isExpress)
         'sos_arrival_within_hours':
             ((dateTime.difference(DateTime.now()).inMinutes + 59) ~/ 60)
-                .clamp(1, 3),
+                .clamp(1, 72),
       if (isExpress) 'sos_expires_at': dateTime.toIso8601String(),
       'created_at': DateTime.now().toIso8601String(),
     };
@@ -146,8 +150,8 @@ class LocalMarketplaceStore {
     int? areaSqm,
     bool laundryAndIroning = false,
   }) async {
-    if (arrivalWithinHours < 1 || arrivalWithinHours > 3) {
-      throw StateError('Az expressz rendelés időablaka 1, 2 vagy 3 óra lehet.');
+    if (arrivalWithinHours < 1 || arrivalWithinHours > 72) {
+      throw StateError('Az expressz rendelés időablaka 1–72 óra lehet.');
     }
     if (listedPrice <= 0) throw StateError('Adj meg érvényes munkadíjat.');
     final now = DateTime.now();
@@ -207,8 +211,12 @@ class LocalMarketplaceStore {
     DateTime? dateTime,
     int? durationMinutes,
   }) async {
-    if (arrivalWithinHours < 1 || arrivalWithinHours > 3) {
+    if (arrivalWithinHours < 1 || arrivalWithinHours > 72) {
       throw StateError('Adj meg érvényes expressz rendelési adatokat.');
+    }
+    final now = DateTime.now();
+    if (dateTime != null && (dateTime.isBefore(now.add(const Duration(hours: 1))) || dateTime.isAfter(now.add(const Duration(hours: 72))))) {
+      throw StateError('Az expressz rendelés kezdése 1–72 órán belül lehet.');
     }
     final requests = await _allRequests();
     final index = requests.indexWhere((item) => (item['request_id'] ?? item['id']).toString() == requestId);
