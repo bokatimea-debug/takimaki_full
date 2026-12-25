@@ -9,23 +9,24 @@ class RoleSelectScreen extends StatelessWidget {
 
   Future<void> _selectRole(BuildContext context, String role) async {
     final prefs = await SharedPreferences.getInstance();
-    final lastName = prefs.getString('customer_last_name') ?? '';
-    final firstName = prefs.getString('customer_first_name') ?? '';
-    final photoPath = prefs.getString('registration_photo_path') ?? '';
-
-    await prefs.setString('active_role', role);
-    await prefs.setBool('session_active', true);
-    if (role == 'provider') {
-      if (lastName.isNotEmpty) {
-        await prefs.setString('provider_last_name', lastName);
+    // The role is a view of one account, not a new identity.
+    for (final field in ['first_name', 'last_name']) {
+      String? value;
+      for (final prefix in ['registration', 'customer', 'provider']) {
+        final candidate = prefs.getString('${prefix}_$field');
+        if (candidate != null && candidate.trim().isNotEmpty) {
+          value = candidate.trim();
+          break;
+        }
       }
-      if (firstName.isNotEmpty) {
-        await prefs.setString('provider_first_name', firstName);
-      }
-      if (photoPath.isNotEmpty) {
-        await prefs.setString('provider_photo_path', photoPath);
+      if (value != null) {
+        for (final prefix in ['registration', 'customer', 'provider']) {
+          await prefs.setString('${prefix}_$field', value);
+        }
       }
     }
+    await prefs.setString('active_role', role);
+    await prefs.setBool('session_active', true);
 
     if (!context.mounted) return;
     Navigator.pushNamedAndRemoveUntil(
