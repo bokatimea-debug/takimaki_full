@@ -406,7 +406,7 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('Expressz rendelés', style: TextStyle(fontWeight: FontWeight.w800, color: takiNavy)),
                   const SizedBox(height: 4),
-                  const Text('Expressz rendelés 1–72 órán belül kezdődő munkákhoz.'),
+                  const Text('A 72 órán belül kezdődő munkák kiemelten jelennek meg.'),
                 ]),
               ),
               const SizedBox(height: 8),
