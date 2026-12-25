@@ -34,16 +34,14 @@ class ProfilePhotoLoader {
     final prefs = await SharedPreferences.getInstance();
     for (final key in [
       ..._sharedKeys,
-      if (role != null) '${role}_profile_photo_b64',
+      'registration_photo_b64',
       'customer_profile_photo_b64',
       'provider_profile_photo_b64',
-      'registration_photo_b64',
     ]) {
       final bytes = decodePhoto(prefs.getString(key));
       if (bytes != null) return MemoryImage(bytes);
     }
     for (final key in [
-      if (role != null) '${role}_photo_path',
       'registration_photo_path',
       'customer_photo_path',
       'provider_photo_path',
