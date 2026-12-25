@@ -22,7 +22,7 @@ void main() {
 
     expect(find.text('Expressz rendelés'), findsWidgets);
     expect(
-      find.text('A kiválasztott kezdés 3 órán belül van, ezért a rendelés elsőbbségi listázást kap.'),
+      find.text('A 72 órán belül kezdődő munkák kiemelten jelennek meg.'),
       findsOneWidget,
     );
     expect(find.text('SOS segítség'), findsNothing);
