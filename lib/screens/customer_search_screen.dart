@@ -138,16 +138,29 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
     'Felújítás utáni takarítás',
   }.contains(_service);
 
+  bool get _expressOnly => widget.startAsSos || _editingRequestId != null;
+
+  bool _validExpressStart(DateTime start, DateTime now) =>
+      !start.isBefore(now.add(const Duration(hours: 1))) &&
+      !start.isAfter(now.add(const Duration(hours: 72)));
+
   Future<void> _pickDate() async {
     final now = DateTime.now();
+    final first = DateUtils.dateOnly(_expressOnly ? now.add(const Duration(hours: 1)) : now);
+    final last = _expressOnly ? DateUtils.dateOnly(now.add(const Duration(hours: 72))) : DateTime(now.year + 1);
+    final selected = DateUtils.dateOnly(_date ?? first);
     final d = await showDatePicker(
       context: context,
-      initialDate: _date ?? now,
-      firstDate: now,
-      lastDate: DateTime(now.year + 1),
+      initialDate: selected.isBefore(first) || selected.isAfter(last) ? first : selected,
+      firstDate: first,
+      lastDate: last,
     );
     if (d != null) setState(() {
       _date = d;
+      if (_expressOnly && _startTime != null && !_validExpressStart(DateTime(d.year, d.month, d.day, _startTime!.hour, _startTime!.minute), DateTime.now())) {
+        _startTime = null;
+        _endTime = null;
+      }
       _refreshExpress();
     });
   }
@@ -157,7 +170,12 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
       context: context,
       initialTime: _startTime ?? const TimeOfDay(hour: 9, minute: 0),
     );
-    if (t != null) {
+    if (t != null && mounted) {
+      final day = _date;
+      if (_expressOnly && (day == null || !_validExpressStart(DateTime(day.year, day.month, day.day, t.hour, t.minute), DateTime.now()))) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Válassz dátumot és 1–72 órán belüli kezdést.')));
+        return;
+      }
       setState(() {
         _startTime = t;
         if (_endTime == null || _minutesOf(_endTime!) <= _minutesOf(t)) {
@@ -179,7 +197,7 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
 
   void _refreshExpress() {
     if (_date == null || _startTime == null) {
-      _isSos = false;
+      _isSos = _expressOnly;
       return;
     }
     final start = DateTime(
@@ -190,10 +208,10 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
       _startTime!.minute,
     );
     final now = DateTime.now();
-    _isSos = start.isAfter(now) && !start.isAfter(now.add(const Duration(hours: 3)));
+    _isSos = _expressOnly || _validExpressStart(start, now);
     if (_isSos) {
       _sosHours = ((start.difference(now).inMinutes + 59) ~/ 60)
-          .clamp(1, 3)
+          .clamp(1, 72)
           .toInt();
     }
   }
@@ -281,6 +299,11 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
       return;
     }
     final dateTime = DateTime(_date!.year, _date!.month, _date!.day, _startTime!.hour, _startTime!.minute);
+    if (_expressOnly && !_validExpressStart(dateTime, DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Expressz rendelésnél a kezdés 1–72 órán belül lehet.')));
+      return;
+    }
+    _refreshExpress();
     if (!dateTime.isAfter(DateTime.now())) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -383,7 +406,7 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('Expressz rendelés', style: TextStyle(fontWeight: FontWeight.w800, color: takiNavy)),
                   const SizedBox(height: 4),
-                  const Text('A kiválasztott kezdés 3 órán belül van, ezért a rendelés elsőbbségi listázást kap.'),
+                  const Text('Expressz rendelés 1–72 órán belül kezdődő munkákhoz.'),
                 ]),
               ),
               const SizedBox(height: 8),
