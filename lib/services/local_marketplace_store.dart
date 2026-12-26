@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 
 import 'sanctions_store.dart';
 import 'workflow_store.dart';
@@ -58,7 +59,14 @@ class LocalMarketplaceStore {
     List<Map<String, dynamic>> items,
   ) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(key, json.encode(items));
+    final encoded = json.encode(items, toEncodable: (value) {
+      if (value is Timestamp) return value.toDate().toIso8601String();
+      if (value is DateTime) return value.toIso8601String();
+      throw JsonUnsupportedObjectError(value);
+    });
+    if (!await prefs.setString(key, encoded)) {
+      throw StateError('A rendelési adatok helyi mentése sikertelen.');
+    }
   }
 
   static Future<String> createRequest({
