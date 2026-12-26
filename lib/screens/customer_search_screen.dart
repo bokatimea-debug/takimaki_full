@@ -223,7 +223,14 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
     setState(() => _saving = true);
     try {
       await _submit();
-    } catch (_) {
+    } on StateError catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message.toString())),
+        );
+      }
+    } catch (error, stack) {
+      debugPrint('Order submission failed: ${error.runtimeType}\n$stack');
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
