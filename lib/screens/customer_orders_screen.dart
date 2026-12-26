@@ -39,9 +39,9 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
               text: 'Indíts új keresést, és a rendeléseid itt jelennek meg.',
             )
           : ListView.separated(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
               itemCount: _orders.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              separatorBuilder: (_, __) => const SizedBox(height: 6),
               itemBuilder: (context, index) {
                 final order = _orders[index];
                 final status = order['status']?.toString();
@@ -53,27 +53,31 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
                     ? ''
                     : '${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}';
                 return Card(
+                  margin: EdgeInsets.zero,
                   child: Column(
                     children: [
                       ListTile(
-                        contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                        contentPadding: const EdgeInsets.fromLTRB(10, 4, 8, 2),
+                        horizontalTitleGap: 8,
+                        minVerticalPadding: 4,
+                        dense: true,
                         leading: Image.asset(
                       serviceImage(
                         (order['service'] ?? order['title'] ?? '').toString(),
                       ),
-                      width: 42,
-                      height: 42,
+                      width: 34,
+                      height: 34,
                       fit: BoxFit.contain,
                     ),
                         title: Text(
                       (order['service'] ?? order['title'] ?? 'Rendelés')
                           .toString(),
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                     ),
                         subtitle: Text(
                       '${order['date'] ?? ''} • ${order['time'] ?? ''}–$endText${order['area_sqm'] == null ? '' : ' • ${order['area_sqm']} m²'}\n${order['status'] ?? 'Függőben'}',
                     ),
-                        isThreeLine: true,
+                        isThreeLine: false,
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () async {
                       await Navigator.pushNamed(
@@ -88,12 +92,17 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
                       ),
                       if (editable)
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          padding: const EdgeInsets.fromLTRB(10, 0, 8, 4),
                           child: Align(
                             alignment: Alignment.centerRight,
                             child: OutlinedButton.icon(
                               key: ValueKey('edit-order-${order['request_id'] ?? order['id']}'),
-                              icon: const Icon(Icons.edit_outlined),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 36),
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              icon: const Icon(Icons.edit_outlined, size: 16),
                               label: const Text('Szerkesztés'),
                               onPressed: () async {
                                 final changed = await Navigator.push<bool>(
