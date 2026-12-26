@@ -97,17 +97,28 @@ class FirebaseBackend {
   }
 
   Future<void> createRequest(Map<String, dynamic> request) async {
-    if (!_available || uid == null) return;
+    if (!_available || uid == null) {
+      if (request['is_sos'] == true && Firebase.apps.isNotEmpty) {
+        throw StateError('A közzétételhez kapcsolódj újra a szerverhez.');
+      }
+      return;
+    }
     final id = request['id']?.toString();
     if (id == null || id.isEmpty) return;
     try {
       await firestore.collection('requests').doc(id).set({
         ...request,
+        if (request['is_sos'] == true)
+          'claim_until': Timestamp.fromDate(DateTime.parse(request['sos_expires_at'] as String)),
         'customer_uid': uid,
         'updated_at': FieldValue.serverTimestamp(),
         'created_at_server': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
-    } catch (_) {}
+    } on FirebaseException catch (error) {
+      if (request['is_sos'] == true) {
+        throw StateError('Az expressz rendelés mentése sikertelen (${error.code}).');
+      }
+    }
   }
 
   Future<void> deleteRequest(String requestId) async {
@@ -189,17 +200,29 @@ class FirebaseBackend {
   /// different phones from accepting the same urgent work.
   Future<Map<String, dynamic>?> claimSosRequest(
     String requestId,
+    Map<String, dynamic> shown,
     Map<String, dynamic> provider,
   ) async {
-    if (!_available || uid == null) return null;
+    if (!_available) return null;
+    if (uid == null) throw StateError('Jelentkezz be újra az elfogadáshoz.');
     try {
       return await firestore.runTransaction((transaction) async {
         final ref = firestore.collection('requests').doc(requestId);
         final snapshot = await transaction.get(ref);
         final data = snapshot.data();
-        if (!snapshot.exists || data == null || data['is_sos'] != true || data['status'] != 'pending') return null;
+        if (data == null || data['is_sos'] != true) throw StateError('A rendelés már nem elérhető.');
+        if (data['status'] != 'pending') throw StateError('Ez a rendelés már nem nyitott.');
+        if (data['customer_uid'] == uid) throw StateError('A saját rendelésedet nem fogadhatod el.');
+        for (final key in ['listed_price', 'address', 'sos_expires_at', 'duration_minutes', 'service', 'note', 'area_sqm']) {
+          if (data[key] != shown[key]) throw StateError('A munka adatai megváltoztak. Nézd át újra.');
+        }
+        if (data['claim_until'] is! Timestamp) {
+          throw StateError('A megrendelőnek újra kell mentenie a munkadíjat.');
+        }
         final deadline = DateTime.tryParse(data['sos_expires_at']?.toString() ?? '');
-        if (deadline == null || !DateTime.now().isBefore(deadline)) return null;
+        if (deadline == null || !DateTime.now().isBefore(deadline)) {
+          throw StateError('Lejárt a munka elfogadási határideje.');
+        }
         final accepted = <String, dynamic>{
           ...data,
           ...provider,
@@ -210,8 +233,13 @@ class FirebaseBackend {
         };
         transaction.update(ref, accepted);
         transaction.set(firestore.collection('orders').doc(requestId), accepted);
-        return accepted;
+        return {...accepted, 'updated_at': DateTime.now().toIso8601String()};
       });
-    } catch (_) { return null; }
+    } on FirebaseException catch (error) {
+      if (error.code == 'permission-denied') {
+        throw StateError('A szerver nem engedélyezte az elfogadást.');
+      }
+      throw StateError('Az elfogadás sikertelen (${error.code}). Próbáld újra.');
+    }
   }
 }

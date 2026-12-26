@@ -311,6 +311,13 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
       return;
     }
     _refreshExpress();
+    final fee = _isSos ? int.tryParse(_sosPriceController.text.replaceAll(RegExp(r'\s'), '')) : null;
+    if (_isSos && (fee == null || fee <= 0)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Adj meg pozitív munkadíjat forintban.')),
+      );
+      return;
+    }
     if (!dateTime.isAfter(DateTime.now())) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -346,6 +353,7 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
           serviceOptions: _requestedOptions.toList(),
           areaSqm: _needsArea ? int.parse(_areaController.text.trim()) : null,
           isExpress: _isSos,
+          listedPrice: fee,
         );
     if (_isSos && _editingRequestId != null) {
       await LocalMarketplaceStore.updateSosRequest(
@@ -354,7 +362,7 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
         address: _addressController.text.trim(),
         note: _noteController.text.trim(),
         arrivalWithinHours: _sosHours,
-        listedPrice: int.tryParse(_sosPriceController.text.trim()),
+        listedPrice: fee,
         dateTime: dateTime,
         durationMinutes: durationMinutes,
       );
@@ -610,6 +618,19 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
               ],
             ),
             const SizedBox(height: 8),
+            if (_isSos) ...[
+              TextField(
+                key: const ValueKey('express-fee'),
+                controller: _sosPriceController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Felajánlott munkadíj *',
+                  suffixText: 'Ft',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             TextField(
               controller: _noteController,
               minLines: 2,

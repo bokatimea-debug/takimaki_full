@@ -277,4 +277,29 @@ void main() {
     );
     expect(MockThread.fromJson(thread.toJson()).displayName, 'Anna Mária');
   });
+  test('Expressz rendelés csak pozitív díjjal menthető és szerkeszthető', () async {
+    final start = DateTime.now().add(const Duration(hours: 4));
+    Future<String> create(int? fee) => LocalMarketplaceStore.createRequest(
+      service: 'Apartmantakarítás', address: 'Budapest', dateTime: start,
+      note: '', laundryAndIroning: false, isExpress: true, listedPrice: fee,
+    );
+    for (final fee in <int?>[null, 0, -1]) {
+      await expectLater(create(fee), throwsStateError);
+    }
+    final id = await create(15000);
+    final prefs = await SharedPreferences.getInstance();
+    void check(int fee) {
+      for (final key in [LocalMarketplaceStore.requestsKey, LocalMarketplaceStore.customerOrdersKey]) {
+        final item = (jsonDecode(prefs.getString(key)!) as List).single;
+        expect(item['listed_price'], fee);
+        expect(item['price'], fee);
+      }
+    }
+    check(15000);
+    await LocalMarketplaceStore.updateSosRequest(
+      requestId: id, service: 'Apartmantakarítás', address: 'Budapest',
+      note: '', arrivalWithinHours: 4, listedPrice: 18000, dateTime: start,
+    );
+    check(18000);
+  });
 }

@@ -26,6 +26,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('SOS segítség'), findsNothing);
+    final fee = find.byKey(const ValueKey('express-fee'));
+    await tester.scrollUntilVisible(fee, 150, scrollable: find.byType(Scrollable).first);
+    await tester.enterText(fee, '15000');
+    expect(find.text('15000'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

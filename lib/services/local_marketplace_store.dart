@@ -79,8 +79,12 @@ class LocalMarketplaceStore {
     int? areaSqm,
     int durationMinutes = 60,
     bool isExpress = false,
+    int? listedPrice,
   }) async {
     final now = DateTime.now();
+    if (isExpress && (listedPrice == null || listedPrice <= 0)) {
+      throw StateError('Adj meg pozitív munkadíjat forintban.');
+    }
     if (isExpress && (dateTime.isBefore(now.add(const Duration(hours: 1))) || dateTime.isAfter(now.add(const Duration(hours: 72))))) {
       throw StateError('Az expressz rendelés kezdése 1–72 órán belül lehet.');
     }
@@ -122,7 +126,11 @@ class LocalMarketplaceStore {
       'laundry_and_ironing': laundryAndIroning,
       'service_options': serviceOptions,
       'status': 'pending',
-      if (isExpress) 'is_sos': true,
+      if (isExpress) ...{
+        'is_sos': true,
+        'listed_price': listedPrice,
+        'price': listedPrice,
+      },
       if (isExpress)
         'sos_arrival_within_hours':
             ((dateTime.difference(DateTime.now()).inMinutes + 59) ~/ 60)
@@ -131,6 +139,7 @@ class LocalMarketplaceStore {
       'created_at': DateTime.now().toIso8601String(),
     };
     final requests = await _allRequests();
+    await FirebaseBackend.instance.createRequest(request);
     requests.insert(0, request);
     await _write(requestsKey, requests);
 
@@ -141,7 +150,6 @@ class LocalMarketplaceStore {
       'status': isExpress ? 'Expressz rendelés közzétéve' : 'Függőben',
     });
     await _write(customerOrdersKey, orders);
-    await FirebaseBackend.instance.createRequest(request);
     return id;
   }
 
@@ -233,13 +241,13 @@ class LocalMarketplaceStore {
     }
     final previousPrice = requests[index]['listed_price'] ?? requests[index]['price'];
     final effectivePrice = listedPrice ?? previousPrice;
-    if (effectivePrice is num && effectivePrice <= 0) {
+    if (effectivePrice is! int || effectivePrice <= 0) {
       throw StateError('Adj meg érvényes expressz rendelési adatokat.');
     }
     final updated = <String, dynamic>{
       ...requests[index], 'service': service, 'address': address, 'note': note,
-      if (effectivePrice != null) 'listed_price': effectivePrice,
-      if (effectivePrice != null) 'price': effectivePrice,
+      'listed_price': effectivePrice,
+      'price': effectivePrice,
       'sos_arrival_within_hours': arrivalWithinHours,
       'sos_expires_at': (dateTime ?? DateTime.now().add(Duration(hours: arrivalWithinHours))).toIso8601String(),
       if (dateTime != null) 'date': '${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')}',
@@ -247,12 +255,12 @@ class LocalMarketplaceStore {
       if (durationMinutes != null) 'duration_minutes': durationMinutes,
       'updated_at': DateTime.now().toIso8601String(),
     };
+    await FirebaseBackend.instance.createRequest(updated);
     requests[index] = updated;
     await _write(requestsKey, requests);
     final orders = await _read(customerOrdersKey);
     final orderIndex = orders.indexWhere((item) => (item['request_id'] ?? item['id']).toString() == requestId);
     if (orderIndex >= 0) { orders[orderIndex] = {...orders[orderIndex], ...updated, 'status': 'Expressz rendelés közzétéve'}; await _write(customerOrdersKey, orders); }
-    await FirebaseBackend.instance.createRequest(updated);
   }
 
   static Future<void> deleteSosRequest(String requestId) async {
@@ -335,8 +343,15 @@ class LocalMarketplaceStore {
       'status': 'Elfogadva',
       'sos_accepted_at': DateTime.now().toIso8601String(),
     };
+    final fee = request['listed_price'];
+    if (fee is! int || fee <= 0) {
+      throw StateError('A megrendelőnek előbb meg kell adnia a munkadíjat.');
+    }
+    if (!FirebaseBackend.instance.isAvailable && request['customer_uid'] != null) {
+      throw StateError('Az elfogadáshoz kapcsolódj újra a szerverhez.');
+    }
     await WorkflowStore.checkConflict(accepted);
-    final remotelyAccepted = await FirebaseBackend.instance.claimSosRequest(requestId, {
+    final remotelyAccepted = await FirebaseBackend.instance.claimSosRequest(requestId, request, {
       'provider': accepted['provider'],
       'provider_name': accepted['provider_name'],
       'provider_id': accepted['provider_id'],

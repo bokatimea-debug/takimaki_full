@@ -350,3 +350,8 @@ GitHubon a codex/takimaki-108 ágban teljes forráscheckpoint és specifikáció
 - Az Android tesztaláíró kulcs és jelszófájl nem tárolható a GitHub-forrásban.
   A kiadási build csak titkos GitHub Actions változókból kaphat aláírást; hiányzó
   titoknál a folyamat hibával megáll, debug-aláírású ál-release nem adható át.
+
+2026-12-26 – Expressz rendelések (1.0.27+28)
+- Az 1–72 órán belüli expressz munkához pozitív, egész forintban megadott díj szükséges, szerkesztéskor is. A korábbi hiányzó díj a Szerkesztés gombbal pótolható.
+- A szolgáltató tömör kártyán látja a díjat és az időpontot. A díj nélküli munka az összeg pótlásáig nem vállalható.
+- Az elfogadás egyetlen tranzakcióval, másik fiókból, kezdés előtt történhet. Az élesítéshez a Firestore szabályait is frissíteni kell. Két külön fiókos telefonos ellenőrzés még szükséges.
