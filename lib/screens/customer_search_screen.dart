@@ -497,45 +497,6 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
                     .toList(),
               ),
             ],
-            if (_service == 'Apartmantakarítás') ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Kért tételek',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: servicePriceItems['Apartmantakarítás']!
-                    .map(
-                      (item) => FilterChip(
-                        key: ValueKey('customer-item-$item'),
-                        label: Text(item),
-                        selected: _requestedOptions.contains(item),
-                        backgroundColor: takiMint,
-                        selectedColor: takiTeal,
-                        checkmarkColor: Colors.white,
-                        side: BorderSide(
-                          color: _requestedOptions.contains(item)
-                              ? takiTeal
-                              : const Color(0xFF9ACCC6),
-                        ),
-                        labelStyle: TextStyle(
-                          color: _requestedOptions.contains(item)
-                              ? Colors.white
-                              : takiTealDark,
-                          fontWeight: FontWeight.w800,
-                        ),
-                        onSelected: (value) => setState(() {
-                          value
-                              ? _requestedOptions.add(item)
-                              : _requestedOptions.remove(item);
-                        }),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ],
             const SizedBox(height: 12),
             GoogleAddressField(
               key: _addressKey,
