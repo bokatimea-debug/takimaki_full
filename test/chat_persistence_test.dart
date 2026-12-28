@@ -51,7 +51,7 @@ void main() {
   });
 
   test(
-      'Role switch reads the partner snapshot and clears the previous partner photo',
+      'Role switch preserves the same identified partner and photo',
       () async {
     SharedPreferences.setMockInitialValues({
       'active_role': 'customer',
@@ -60,6 +60,7 @@ void main() {
         {
           'request_id': 'one',
           'provider_name': 'Petra',
+          'provider_id': 'petra',
           'provider_photo_b64': photoFixture
         }
       ]),
@@ -68,15 +69,17 @@ void main() {
       ]),
     });
     MockData.ensureThread(requestId: 'one', peerName: 'Previous');
+    MockData.threads.single.peerId = 'petra';
+    MockData.threads.single.peerRole = 'provider';
     await LocalChatStore.refreshPeers();
     expect(MockData.threads.single.peerName, 'Petra');
     expect(MockData.threads.single.peerPhotoB64, photoFixture);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('active_role', 'provider');
     await LocalChatStore.refreshPeers();
-    expect(MockData.threads.single.peerName, 'Tímea');
-    expect(MockData.threads.single.peerRole, 'customer');
-    expect(MockData.threads.single.peerPhotoB64, isNull);
+    expect(MockData.threads.single.peerName, 'Petra');
+    expect(MockData.threads.single.peerRole, 'provider');
+    expect(MockData.threads.single.peerPhotoB64, photoFixture);
   });
 
   testWidgets(
