@@ -20,11 +20,22 @@ class RemoteMediaStore {
       maxHeight: 1920,
     );
     if (image == null) return null;
+    return uploadImage(image, collection: collection, relativePath: relativePath);
+  }
+
+  static Future<List<XFile>> pickGalleryImages() => ImagePicker().pickMultiImage(
+    imageQuality: 82, maxWidth: 1920, maxHeight: 1920,
+  );
+
+  static Future<String> uploadImage(XFile image, {
+    required String collection,
+    required String relativePath,
+  }) async {
     final backend = FirebaseBackend.instance;
     if (!backend.isAvailable || backend.uid == null) {
       throw StateError('A képfeltöltéshez internetkapcsolat és Firebase-bejelentkezés szükséges.');
     }
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final timestamp = DateTime.now().microsecondsSinceEpoch;
     final safePath = relativePath
         .split('/')
         .where((part) => part.trim().isNotEmpty && part != '.' && part != '..')
