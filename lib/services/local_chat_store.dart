@@ -33,9 +33,9 @@ class LocalChatStore {
     final prefs = await SharedPreferences.getInstance();
     final role = prefs.getString('active_role');
     if (role != 'provider' && role != 'customer') return;
-    final peerRole = role == 'provider' ? 'customer' : 'provider';
+
     final records = <Map<String, dynamic>>[];
-    for (final key in ['${role}_orders', 'provider_requests']) {
+    for (final key in ['customer_orders', 'provider_orders', 'provider_requests']) {
       try {
         final raw = prefs.getString(key);
         if (raw != null) {
@@ -55,6 +55,10 @@ class LocalChatStore {
       for (final record in records) {
         if ((record['request_id'] ?? record['id']).toString() != requestId)
           continue;
+        final peerRole = thread.peerRole;
+        if (peerRole != 'customer' && peerRole != 'provider') continue;
+        final candidateId = record['${peerRole}_id']?.toString();
+        if (thread.peerId == null || candidateId != thread.peerId) continue;
         final name = (record['${peerRole}_name'] ?? record[peerRole])
             ?.toString();
         if (name == null || name.trim().isEmpty) continue;
@@ -62,7 +66,6 @@ class LocalChatStore {
         thread.peerFirstName = record['${peerRole}_first_name']?.toString();
         thread.peerRole = peerRole;
         thread.peerId = record['${peerRole}_id']?.toString();
-        thread.viewRole = role;
         thread.peerPhotoB64 = record['${peerRole}_photo_b64'] as String?;
         thread.peerPhotoPath = record['${peerRole}_photo_path'] as String?;
         break;
@@ -106,7 +109,7 @@ class LocalChatStore {
     var count = 0;
     for (final thread in MockData.threads) {
       final seen = DateTime.tryParse(
-        prefs.getString('chat_read_${role}_${thread.id}') ?? '',
+        prefs.getString('chat_read_${thread.id}') ?? '',
       );
       count += thread.messages
           .where(
@@ -122,7 +125,7 @@ class LocalChatStore {
   static Future<void> markThreadRead(String role, String threadId) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-      'chat_read_${role}_$threadId',
+      'chat_read_$threadId',
       DateTime.now().toIso8601String(),
     );
   }
