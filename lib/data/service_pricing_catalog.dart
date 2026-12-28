@@ -1,5 +1,8 @@
 const serviceOptionLabels = <String, List<String>>{
-  'Apartmantakarítás': ['Mosodai szolgáltatás', 'Helyszíni mosás'],
+  'Apartmantakarítás': ['Mosodai szolgáltatás', 'Helyszíni mosás', 'Takarítószer', 'Takarítóeszköz'],
+  'Általános takarítás': ['Takarítószer', 'Takarítóeszköz', 'Helyszíni mosás'],
+  'Nagytakarítás': ['Takarítószer', 'Takarítóeszköz', 'Helyszíni mosás'],
+  'Felújítás utáni takarítás': ['Takarítószer', 'Takarítóeszköz'],
   'Mosodai szolgáltatás': [
     'Mosás',
     'Vasalás',
@@ -9,11 +12,11 @@ const serviceOptionLabels = <String, List<String>>{
 };
 
 const servicePriceItems = <String, List<String>>{
-  'Apartmantakarítás': ['Apartmantakarítás', 'Mosás', 'Vasalás'],
+  'Apartmantakarítás': ['Apartmantakarítás', 'Mosodai szolgáltatás', 'Takarítószer', 'Takarítóeszköz'],
   'Mosodai szolgáltatás': ['Mosás', 'Vasalás', 'Bértextília', 'Kiszállás'],
-  'Általános takarítás': ['Takarítás', 'Kiszállás'],
-  'Nagytakarítás': ['Nagytakarítás', 'Kiszállás'],
-  'Felújítás utáni takarítás': ['Felújítás utáni takarítás', 'Kiszállás'],
+  'Általános takarítás': ['Takarítás', 'Kiszállás', 'Takarítószer', 'Takarítóeszköz'],
+  'Nagytakarítás': ['Nagytakarítás', 'Kiszállás', 'Takarítószer', 'Takarítóeszköz'],
+  'Felújítás utáni takarítás': ['Felújítás utáni takarítás', 'Kiszállás', 'Takarítószer', 'Takarítóeszköz'],
   'Vízszerelés': ['Kiszállás', 'Szerelés'],
   'Gázszerelés': [
     'Kiszállás',
@@ -37,6 +40,7 @@ const servicePriceItems = <String, List<String>>{
 };
 
 List<String> pricingUnitsFor(String service, String item) {
+  if (item == 'Takarítószer' || item == 'Takarítóeszköz') return const ['Ft/alkalom'];
   if (item == 'Kazántisztítás' || item == 'Konvektortisztítás') {
     return const ['Ft/alkalom', 'Egyedi árajánlat'];
   }
