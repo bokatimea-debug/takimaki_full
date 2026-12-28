@@ -7,11 +7,11 @@ void main() {
       () {
     expect(
       serviceOptionLabels['Apartmantakarítás'],
-      orderedEquals(['Mosodai szolgáltatás', 'Helyszíni mosás']),
+      orderedEquals(['Mosodai szolgáltatás', 'Helyszíni mosás', 'Takarítószer', 'Takarítóeszköz']),
     );
     expect(
       servicePriceItems['Apartmantakarítás'],
-      orderedEquals(['Apartmantakarítás', 'Mosás', 'Vasalás']),
+      orderedEquals(['Apartmantakarítás', 'Mosodai szolgáltatás', 'Takarítószer', 'Takarítóeszköz']),
     );
   });
 
@@ -27,9 +27,9 @@ void main() {
         servicePriceItems['Gázszerelés'],
         containsAll([
           'Kiszállás',
-          'Kazántisztítás',
-          'Konvektortisztítás',
-          'Szerelés',
+          'Cirkó tisztítása és karbantartása',
+          'Gázkonvektor tisztítása és karbantartása',
+          'Gáztűzhely bekötése',
         ]));
     expect(
       pricingUnitsFor('Bútorösszeszerelés', 'Bútorösszeszerelés'),
@@ -45,6 +45,15 @@ void main() {
     );
     expect(serviceNeedsPermitWarning('Gázszerelés'), isTrue);
     expect(serviceNeedsPermitWarning('Villanyszerelés'), isTrue);
+  });
+
+  test('electrician and gas catalogs have all requested items', () {
+    expect(servicePriceItems['Villanyszerelés'], hasLength(19));
+    expect(servicePriceItems['Gázszerelés'], hasLength(12));
+    for (final service in ['Apartmantakarítás', 'Általános takarítás', 'Nagytakarítás', 'Felújítás utáni takarítás']) {
+      expect(serviceOptionLabels[service], containsAll(['Takarítószer', 'Takarítóeszköz']));
+      expect(servicePriceItems[service], containsAll(['Takarítószer', 'Takarítóeszköz']));
+    }
   });
 
   test('all cleaning services support multiple square metre price bands', () {
