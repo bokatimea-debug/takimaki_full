@@ -184,7 +184,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   Future<void> _send([String? mediaUrl]) async {
     final text = _input.text.trim();
     if (text.isEmpty && (mediaUrl == null || mediaUrl.isEmpty)) return;
-    final messageId = DateTime.now().millisecondsSinceEpoch.toString();
+    final messageId = DateTime.now().microsecondsSinceEpoch.toString();
     setState(() {
       _thread.messages.add(
         MockMessage(
@@ -212,16 +212,32 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     }
   }
 
+  bool _uploadingImages = false;
+
   Future<void> _sendImage(ImageSource source) async {
+    if (_uploadingImages) return;
+    setState(() => _uploadingImages = true);
     try {
+      if (source == ImageSource.gallery) {
+        final images = await RemoteMediaStore.pickGalleryImages();
+        for (final image in images) {
+          if (!mounted) break;
+          final url = await RemoteMediaStore.uploadImage(image,
+            collection: 'chat_media', relativePath: _thread.id);
+          if (mounted) await _send(url);
+        }
+        return;
+      }
       final url = await RemoteMediaStore.pickAndUpload(
         collection: 'chat_media',
         relativePath: _thread.id,
         source: source,
       );
-      if (url != null) await _send(url);
-    } on StateError catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message.toString())));
+      if (url != null && mounted) await _send(url);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('A képküldés sikertelen: $error')));
+    } finally {
+      if (mounted) setState(() => _uploadingImages = false);
     }
   }
 
@@ -239,7 +255,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
           ),
           ListTile(
             leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Kép kiválasztása'),
+            title: const Text('Képek kiválasztása'),
             onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
           ),
         ]),
@@ -415,7 +431,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                 children: [
                   IconButton(
                     tooltip: 'Kép küldése',
-                    onPressed: _chooseImage,
+                    onPressed: _uploadingImages ? null : _chooseImage,
                     icon: const Icon(Icons.image_outlined),
                   ),
                   Expanded(
