@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/account_store.dart';
+import '../services/account_auth.dart';
 import '../theme.dart';
 import '../widgets/onboarding_components.dart';
 import 'otp_verify_screen.dart';
@@ -64,7 +65,9 @@ class _PhoneNumberScreenState extends State<PhoneNumberScreen> {
             const OnboardingSteps(current: 1),
             const OnboardingHeading(
               title: 'Add meg a telefonszámod',
-              subtitle: 'Erre a számra küldjük a 6 jegyű ellenőrző kódot.',
+              subtitle: AccountAuth.testOtpEnabled
+                  ? 'A tesztverzióban nem küldünk SMS-t.'
+                  : 'Erre a számra küldjük a 6 jegyű ellenőrző kódot.',
             ),
             OnboardingCard(
               child: Column(
@@ -109,7 +112,7 @@ class _PhoneNumberScreenState extends State<PhoneNumberScreen> {
               ),
             ),
             OnboardingButton(
-              label: 'Kód kérése',
+              label: AccountAuth.testOtpEnabled ? 'Tovább' : 'Kód kérése',
               onPressed: _validPhone ? _continue : null,
               loading: _loading,
             ),

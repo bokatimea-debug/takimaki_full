@@ -14,7 +14,7 @@ class AccountSecurityScreen extends StatefulWidget {
 class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
   final _email = TextEditingController();
   String _mode = 'off';
-  bool _hasPin = false, _verifiedEmail = false, _verifiedPhone = false, _busy = false;
+  bool _hasPin = false, _verifiedEmail = false, _verifiedPhone = false, _testSession = false, _busy = false;
   @override
   void initState() { super.initState(); _load(); }
   @override
@@ -26,12 +26,14 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
     if (AccountAuth.configured) {
       try { await AccountAuth.auth.currentUser?.reload(); } catch (_) {}
     }
+    final testSession = AccountAuth.testOtpEnabled && await AccountAuth.canOpenSession() && !AccountAuth.phoneVerified;
     if (!mounted) return;
     final user = AccountAuth.configured ? AccountAuth.auth.currentUser : null;
     setState(() {
       _email.text = user?.email ?? prefs.getString('registration_email') ?? '';
       _verifiedEmail = user?.emailVerified == true && user?.email == _email.text.trim();
       _verifiedPhone = AccountAuth.phoneVerified;
+      _testSession = testSession;
       _hasPin = pin; _mode = pin ? prefs.getString(PinSecurity.modeKey) ?? 'orders' : 'off';
     });
   }
@@ -59,7 +61,9 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
 
   Future<void> _changePin({bool reset = false}) async {
     if (reset) {
-      final phone = AccountAuth.configured ? AccountAuth.auth.currentUser?.phoneNumber : null;
+      final prefs = await SharedPreferences.getInstance();
+      final phone = _testSession ? prefs.getString('registration_phone') : (AccountAuth.configured ? AccountAuth.auth.currentUser?.phoneNumber : null);
+      if (!mounted) return;
       if (phone == null) { _notice('A PIN visszaállításához hitelesített telefon szükséges.'); return; }
       final confirmed = await Navigator.push<bool>(context, MaterialPageRoute(
         builder: (_) => OtpVerifyScreen(phone, resetPin: true)));
@@ -82,7 +86,7 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
     appBar: TakiAppBar(title: const Text('Fiókbiztonság')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
       ListTile(leading: Icon(_verifiedPhone ? Icons.verified : Icons.phone_outlined),
-        title: const Text('Telefonszám'), subtitle: Text(_verifiedPhone ? 'Megerősítve' : 'Nincs megerősítve')),
+        title: const Text('Telefonszám'), subtitle: Text(_verifiedPhone ? 'Megerősítve' : _testSession ? 'Tesztkód – nem SMS-hitelesítés' : 'Nincs megerősítve')),
       TextField(controller: _email, keyboardType: TextInputType.emailAddress,
         decoration: const InputDecoration(labelText: 'E-mail-cím')),
       Text(_verifiedEmail ? 'E-mail-cím megerősítve' : 'E-mail-cím még nincs megerősítve'),

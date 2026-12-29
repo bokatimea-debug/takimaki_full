@@ -41,6 +41,7 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
 
   Future<void> _sendCode() async {
     if (_sending || _saving || _finished) return;
+    if (AccountAuth.testOtpEnabled) return;
     if (!AccountAuth.configured) {
       _error('Az SMS szolgáltatás jelenleg nem elérhető.');
       return;
@@ -79,18 +80,34 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
   }
 
   Future<void> _verify() async {
-    if (_saving || _verificationId == null || !_valid) return;
+    if (_saving || !_valid) return;
+    if (AccountAuth.testOtpEnabled) {
+      await _confirm(null);
+      return;
+    }
+    if (_verificationId == null) return;
     await _confirm(PhoneAuthProvider.credential(
       verificationId: _verificationId!, smsCode: _otpCtrl.text.trim()));
   }
 
-  Future<void> _confirm(PhoneAuthCredential credential) async {
+  Future<void> _confirm(PhoneAuthCredential? credential) async {
     if (_saving || _finished || !mounted) return;
     setState(() => _saving = true);
     try {
       if (await AccountStore.blockedUntilFor(widget.phone) != null) {
         throw StateError('Ezzel a telefonszámmal jelenleg nem regisztrálhatsz.');
       }
+      if (AccountAuth.testOtpEnabled) {
+        await AccountAuth.finishTest(widget.phone, _otpCtrl.text,
+          login: widget.login, resetPin: widget.resetPin);
+        if (widget.resetPin) {
+          if (!mounted) return;
+          _finished = true;
+          Navigator.pop(context, true);
+          return;
+        }
+      } else {
+      if (credential == null) throw StateError('Kérj új SMS-kódot.');
       if (widget.resetPin) {
         final user = AccountAuth.auth.currentUser;
         if (user == null || user.phoneNumber != widget.phone) throw StateError('Jelentkezz be újra.');
@@ -102,6 +119,7 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
       }
       final user = await AccountAuth.verify(widget.phone, credential);
       await AccountAuth.finish(user, login: widget.login);
+      }
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('registration_complete', true);
       await AccountStore.markRegistrationCompleted();
@@ -151,9 +169,10 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
           children: [
             const OnboardingSteps(current: 1),
             OnboardingHeading(
-              title: 'Írd be az SMS-kódot',
-              subtitle:
-                  'A 6 jegyű kódot erre a számra küldtük:\n${widget.phone}',
+              title: AccountAuth.testOtpEnabled ? 'Írd be a tesztkódot' : 'Írd be az SMS-kódot',
+              subtitle: AccountAuth.testOtpEnabled
+                  ? 'Tesztverzió: nem küldünk SMS-t.'
+                  : 'A 6 jegyű kódot erre a számra küldtük:\n${widget.phone}',
             ),
             OnboardingCard(
               child: Column(
@@ -194,7 +213,7 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Center(child: TextButton(
+                  if (!AccountAuth.testOtpEnabled) Center(child: TextButton(
                     onPressed: _sending || _saving ? null : _sendCode,
                     child: Text(_sending ? 'SMS küldése…' : 'Kód újraküldése',
                       style: const TextStyle(color: Colors.white)),
@@ -204,7 +223,7 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
             ),
             OnboardingButton(
               label: 'Tovább',
-              onPressed: _valid && _verificationId != null ? _verify : null,
+              onPressed: _valid && (AccountAuth.testOtpEnabled || _verificationId != null) ? _verify : null,
               loading: _saving,
             ),
           ],

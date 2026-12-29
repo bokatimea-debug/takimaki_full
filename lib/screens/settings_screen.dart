@@ -78,7 +78,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (confirmed != true) return;
     final sp = await SharedPreferences.getInstance();
     await sp.setBool('session_active', false);
-    if (AccountAuth.configured) await AccountAuth.auth.signOut();
+    await AccountAuth.endSession();
     if (!mounted) return;
     Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
   }

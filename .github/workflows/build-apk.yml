@@ -44,7 +44,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Takimaki_UI_Before_1.0.28
+          name: Takimaki_UI_Before_1.0.29
           path: artifacts/ui-before
           if-no-files-found: warn
           retention-days: 14
@@ -77,31 +77,33 @@ jobs:
         env:
           TAKIMAKI_CAPTURE: artifacts/ui-check
         run: flutter test
+      - name: Test explicitly enabled demo OTP
+        run: flutter test --dart-define=TAKIMAKI_TEST_OTP=true test/test_otp_test.dart
       - name: Upload UI layout captures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Takimaki_UI_Check_1.0.28
+          name: Takimaki_UI_Check_1.0.29
           path: artifacts/ui-check
           if-no-files-found: warn
           retention-days: 14
       - name: Build compact ARM64 test APK
         run: |
-          flutter build apk --release --target-platform android-arm64
+          flutter build apk --release --target-platform android-arm64 --dart-define=TAKIMAKI_TEST_OTP=true
           mkdir -p artifacts/apk
-          cp build/app/outputs/flutter-apk/app-release.apk artifacts/apk/Takimaki_1.0.28.apk
+          cp build/app/outputs/flutter-apk/app-release.apk artifacts/apk/Takimaki_1.0.29.apk
           BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs artifacts/apk/Takimaki_1.0.28.apk
-          "$BT/aapt" dump badging artifacts/apk/Takimaki_1.0.28.apk | head -5
-          sha256sum artifacts/apk/Takimaki_1.0.28.apk
+          "$BT/apksigner" verify --print-certs artifacts/apk/Takimaki_1.0.29.apk
+          "$BT/aapt" dump badging artifacts/apk/Takimaki_1.0.29.apk | head -5
+          sha256sum artifacts/apk/Takimaki_1.0.29.apk
       - name: Upload compact ARM64 APK
         uses: actions/upload-artifact@v4
         with:
-          name: Takimaki_ARM64_1.0.28
-          path: artifacts/apk/Takimaki_1.0.28.apk
+          name: Takimaki_ARM64_1.0.29
+          path: artifacts/apk/Takimaki_1.0.29.apk
           retention-days: 14
       - name: Build installable debug APK
-        run: flutter build apk --debug
+        run: flutter build apk --debug --dart-define=TAKIMAKI_TEST_OTP=true
       - name: Verify debug APK and signing
         run: |
           APK=build/app/outputs/flutter-apk/app-debug.apk
@@ -112,7 +114,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Takimaki_Debug_1.0.28
+          name: Takimaki_Debug_1.0.29
           path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 14
       - name: Detect persistent test signing key
@@ -143,12 +145,12 @@ jobs:
           TAKIMAKI_STORE_PASSWORD: ${{ secrets.TAKIMAKI_STORE_PASSWORD }}
           TAKIMAKI_KEY_ALIAS: ${{ secrets.TAKIMAKI_KEY_ALIAS }}
           TAKIMAKI_KEY_PASSWORD: ${{ secrets.TAKIMAKI_KEY_PASSWORD }}
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define=TAKIMAKI_TEST_OTP=true
       - name: Upload signed test APK
         if: steps.signing.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Takimaki_Teszt_1.0.28
+          name: Takimaki_Teszt_1.0.29
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
 

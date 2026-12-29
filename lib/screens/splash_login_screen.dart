@@ -30,8 +30,9 @@ class _SplashLoginScreenState extends State<SplashLoginScreen> {
     final sessionActive = prefs.getBool('session_active') ?? false;
     final role = prefs.getString('active_role');
 
+    final authenticated = await AccountAuth.canOpenSession();
     if (!mounted) return;
-    if (!deleted && sessionActive && AccountAuth.phoneVerified && (role == 'customer' || role == 'provider')) {
+    if (!deleted && sessionActive && authenticated && (role == 'customer' || role == 'provider')) {
       if (!await PinSecurity.confirm(context, login: true)) {
         if (mounted) setState(() => _checkingSession = false);
         return;
@@ -50,8 +51,9 @@ class _SplashLoginScreenState extends State<SplashLoginScreen> {
     final prefs = await SharedPreferences.getInstance();
     final registered = prefs.getBool('registration_complete') ?? false;
     final role = prefs.getString('active_role');
+    final authenticated = await AccountAuth.canOpenSession();
     if (!context.mounted) return;
-    if (registered && AccountAuth.phoneVerified) {
+    if (registered && authenticated) {
       if (!await PinSecurity.confirm(context, login: true) || !context.mounted) return;
       await prefs.setBool('session_active', true);
       if (!context.mounted) return;
@@ -68,7 +70,8 @@ class _SplashLoginScreenState extends State<SplashLoginScreen> {
     }
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const ProfileInfoScreen()),
+      MaterialPageRoute(builder: (_) => registered && AccountAuth.testOtpEnabled
+          ? const PhoneNumberScreen(login: true) : const ProfileInfoScreen()),
     );
   }
 

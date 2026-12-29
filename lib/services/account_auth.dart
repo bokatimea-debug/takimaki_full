@@ -8,6 +8,81 @@ import 'firebase_backend.dart';
 /// Firebase verifies every code. A six-digit string alone is not proof of
 /// ownership. Legacy anonymous accounts are linked before a new UID is used.
 class AccountAuth {
+  // Opt-in only for an explicitly built, distributed test APK. Store builds
+  // default to real Firebase Phone Auth and never accept the local code.
+  static const testOtpEnabled = bool.fromEnvironment('TAKIMAKI_TEST_OTP');
+  static const _testMarker = 'test_otp_verified';
+  static bool acceptsTestCode(String code) =>
+      testOtpEnabled && code.trim() == '123456';
+
+  static Future<bool> canOpenSession() async {
+    if (phoneVerified) return true;
+    if (!testOtpEnabled) return false;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_testMarker) != true) return false;
+    if (!configured) return prefs.getString('registration_uid') == null;
+    final user = auth.currentUser;
+    return user != null && user.isAnonymous &&
+        prefs.getString('registration_uid') == user.uid;
+  }
+
+  static Future<void> endSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_testMarker);
+    // Keep this installation's anonymous Firebase UID on a test logout.
+    // Firebase cannot recover an anonymous account after signing out.
+    if (configured && !(testOtpEnabled && auth.currentUser?.isAnonymous == true)) {
+      await auth.signOut();
+    }
+  }
+
+  /// A test code authorizes only this installation's anonymous demo account.
+  /// It never signs in to a phone-number identity or claims a verified phone.
+  static Future<void> finishTest(String phone, String code, {required bool login, bool resetPin = false}) async {
+    if (!acceptsTestCode(code)) throw StateError('Hibás tesztkód.');
+    final prefs = await SharedPreferences.getInstance();
+    final previousPhone = prefs.getString('registration_phone');
+    if ((login || resetPin) && (prefs.getBool('registration_complete') != true || previousPhone != phone)) {
+      throw StateError('Ezen a készüléken nincs ilyen tesztfiók. Regisztrálj először.');
+    }
+    if (previousPhone != null && previousPhone != phone && prefs.getBool('registration_complete') == true) {
+      throw StateError('Ezen a készüléken másik tesztfiók aktív.');
+    }
+    if (resetPin) {
+      if (!await canOpenSession()) throw StateError('Jelentkezz be újra a tesztfiókba.');
+      return;
+    }
+    final first = prefs.getString('registration_first_name') ?? '';
+    final last = prefs.getString('registration_last_name') ?? '';
+    final email = prefs.getString('registration_email') ?? '';
+    if (first.isEmpty || last.isEmpty || (!login && email.isEmpty)) {
+      throw StateError('A profilhoz név és e-mail-cím szükséges. Indítsd el a regisztrációt.');
+    }
+    final backend = FirebaseBackend.instance;
+    if (configured) {
+      await backend.initialize();
+      final user = auth.currentUser;
+      if (user == null || !user.isAnonymous) {
+        throw StateError('A tesztkód csak anonim tesztfiókkal használható.');
+      }
+      final previousUid = prefs.getString('registration_uid');
+      if (previousUid != null && previousUid != user.uid) {
+        throw StateError('A tesztfiók nem tartozik ehhez a készülékhez.');
+      }
+      await prefs.setString('registration_uid', user.uid);
+      await backend.saveProfile({
+        'first_name': first, 'last_name': last, 'email': email,
+        'test_account': true,
+        if (prefs.getString('profile_photo_b64') != null)
+          'profile_photo_b64': prefs.getString('profile_photo_b64'),
+      });
+    } else if (prefs.getString('registration_uid') != null) {
+      throw StateError('A meglévő tesztfiókhoz kapcsolódj a szerverhez.');
+    }
+    await prefs.setString('registration_phone', phone);
+    await prefs.setBool(_testMarker, true);
+  }
+
   static FirebaseAuth get auth => FirebaseAuth.instance;
   static bool get configured => Firebase.apps.isNotEmpty;
 
@@ -81,6 +156,7 @@ class AccountAuth {
       if (prefs.getString('profile_photo_b64') != null)
         'profile_photo_b64': prefs.getString('profile_photo_b64'),
     }, SetOptions(merge: true));
+    await prefs.remove(_testMarker);
     await prefs.setString('registration_uid', user.uid);
     await prefs.setString('registration_phone', user.phoneNumber!);
   }
