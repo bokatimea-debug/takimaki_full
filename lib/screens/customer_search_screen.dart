@@ -147,7 +147,7 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
   Future<void> _pickDate() async {
     final now = DateTime.now();
     final first = DateUtils.dateOnly(_expressOnly ? now.add(const Duration(hours: 1)) : now);
-    final last = _expressOnly ? DateUtils.dateOnly(now.add(const Duration(hours: 72))) : DateTime(now.year + 1);
+    final last = _expressOnly ? DateUtils.dateOnly(now.add(const Duration(hours: 72))) : DateTime(now.year + 1, now.month, now.day);
     final selected = DateUtils.dateOnly(_date ?? first);
     final d = await showDatePicker(
       context: context,
