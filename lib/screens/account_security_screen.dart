@@ -13,7 +13,7 @@ class AccountSecurityScreen extends StatefulWidget {
 
 class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
   final _email = TextEditingController();
-  String _mode = 'off';
+  bool _pinEnabled = false;
   bool _hasPin = false, _verifiedEmail = false, _verifiedPhone = false, _testSession = false, _busy = false;
   @override
   void initState() { super.initState(); _load(); }
@@ -34,7 +34,8 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
       _verifiedEmail = user?.emailVerified == true && user?.email == _email.text.trim();
       _verifiedPhone = AccountAuth.phoneVerified;
       _testSession = testSession;
-      _hasPin = pin; _mode = pin ? prefs.getString(PinSecurity.modeKey) ?? 'orders' : 'off';
+      _hasPin = pin;
+      _pinEnabled = pin && PinSecurity.requiresPrompt(prefs.getString(PinSecurity.modeKey) ?? 'off', login: true);
     });
   }
 
@@ -74,11 +75,10 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
     if (mounted && await PinSecurity.setup(context)) await _load();
   }
 
-  Future<void> _changeMode(String mode) async {
+  Future<void> _disablePin() async {
     if (_hasPin && !await PinSecurity.confirm(context, force: true)) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(PinSecurity.modeKey, mode);
-    if (mounted) setState(() => _mode = mode);
+    await PinSecurity.disable();
+    if (mounted) await _load();
   }
 
   @override
@@ -94,18 +94,10 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
       TextButton(onPressed: _load, child: const Text('Megerősítés ellenőrzése')),
       const Divider(),
       const Text('PIN-kód', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-      OutlinedButton(onPressed: () => _changePin(), child: Text(_hasPin ? 'PIN módosítása' : 'PIN beállítása')),
+      Text(_pinEnabled ? 'A PIN-kódot csak az alkalmazásba való belépéskor kérjük.' : 'A PIN-kód beállítása opcionális.'),
+      OutlinedButton(onPressed: () => _changePin(), child: Text(_pinEnabled ? 'PIN módosítása' : 'PIN beállítása')),
       if (_hasPin) ...[
-        DropdownButtonFormField<String>(
-          value: _mode,
-          decoration: const InputDecoration(labelText: 'PIN kérése'),
-          items: const [
-            DropdownMenuItem(value: 'off', child: Text('Kikapcsolva')),
-            DropdownMenuItem(value: 'orders', child: Text('Megrendeléseknél')),
-            DropdownMenuItem(value: 'always', child: Text('Belépéskor és megrendeléseknél')),
-          ],
-          onChanged: (value) { if (value != null) _changeMode(value); },
-        ),
+        TextButton(onPressed: _disablePin, child: const Text('PIN kikapcsolása')),
         TextButton(onPressed: () => _changePin(reset: true), child: const Text('Elfelejtettem a PIN-kódot')),
       ],
     ]),

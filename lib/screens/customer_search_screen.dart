@@ -1,4 +1,3 @@
-import '../services/pin_security.dart';
 import '../widgets/google_address_field.dart';
 import '../widgets/taki_app_bar.dart';
 
@@ -232,7 +231,6 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
 
   Future<void> _search() async {
     if (_saving) return;
-    if (!await PinSecurity.confirm(context) || !mounted) return;
     setState(() => _saving = true);
     try {
       await _submit();

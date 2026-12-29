@@ -1,4 +1,3 @@
-import '../services/pin_security.dart';
 import '../utils/public_name.dart';
 import '../utils/profile_photo_loader.dart';
 import '../widgets/taki_app_bar.dart';
@@ -42,7 +41,6 @@ class _OffersScreenState extends State<OffersScreen> {
   }
 
   Future<void> _accept(Map<String, dynamic> offer) async {
-    if (!await PinSecurity.confirm(context) || !mounted) return;
     try {
       await LocalMarketplaceStore.acceptOffer(offer);
     } on StateError catch (error) {

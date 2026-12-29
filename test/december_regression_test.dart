@@ -40,6 +40,13 @@ void main() {
     await AvailabilityStore.setDays([a], null);
     expect(AvailabilityStore.read(prefs), hasLength(1));
   });
+  test('PIN is only requested at login, including legacy orders mode', () {
+    for (final mode in ['off', 'orders', 'always']) {
+      expect(PinSecurity.requiresPrompt(mode), isFalse);
+      expect(PinSecurity.requiresPrompt(mode, login: true), mode != 'off');
+      expect(PinSecurity.requiresPrompt(mode, force: true), isTrue);
+    }
+  });
   test('PIN requires exactly six numeric digits', () {
     expect(PinSecurity.valid('123456'), isTrue);
     expect(PinSecurity.valid('12345'), isFalse);

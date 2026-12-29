@@ -11,6 +11,10 @@ class PinSecurity {
   static String _key(String uid) => 'takimaki_pin_$uid';
   static String _attempts(String uid) => 'takimaki_pin_attempts_$uid';
   static String _blocked(String uid) => 'takimaki_pin_blocked_$uid';
+  // Legacy 'orders' PINs now protect login only. No ordinary order action
+  // can trigger the PIN dialog, even if an old caller omits arguments.
+  static bool requiresPrompt(String mode, {bool login = false, bool force = false}) =>
+      force || (login && (mode == 'always' || mode == 'orders'));
   static bool valid(String pin) => RegExp(r'^\d{6}$').hasMatch(pin);
 
   static Future<String?> _uid() async {
@@ -33,18 +37,30 @@ class PinSecurity {
     await _storage.delete(key: _attempts(uid));
     await _storage.delete(key: _blocked(uid));
     final prefs = await SharedPreferences.getInstance();
-    if ((prefs.getString(modeKey) ?? 'off') == 'off') {
-      await prefs.setString(modeKey, 'orders');
-    }
+    await prefs.setString(modeKey, 'always');
     return true;
+  }
+
+  static Future<void> disable() async {
+    final uid = await _uid();
+    if (uid != null) {
+      await _storage.delete(key: _key(uid));
+      await _storage.delete(key: _attempts(uid));
+      await _storage.delete(key: _blocked(uid));
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(modeKey, 'off');
   }
 
   static Future<bool> confirm(BuildContext context, {bool login = false, bool force = false}) async {
     final prefs = await SharedPreferences.getInstance();
     final uid = prefs.getString('registration_uid');
     final mode = prefs.getString(modeKey) ?? 'off';
-    if (uid == null || (!force && (mode == 'off' || (login && mode != 'always')))) return true;
+    if (uid == null || !requiresPrompt(mode, login: login, force: force)) return true;
     final saved = await _storage.read(key: _key(uid));
+    if (saved != null && login && mode == 'orders') {
+      await prefs.setString(modeKey, 'always');
+    }
     if (saved == null) return !force;
     final until = DateTime.tryParse(await _storage.read(key: _blocked(uid)) ?? '');
     if (!context.mounted) return false;
