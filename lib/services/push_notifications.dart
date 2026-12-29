@@ -7,6 +7,7 @@ import 'firebase_backend.dart';
 /// Registers this device for FCM. Delivery is triggered by the server-side
 /// workflow when a shared order, chat or approval record changes.
 class PushNotifications {
+  static bool _listening = false;
   static Future<void> initialize() async {
     final backend = FirebaseBackend.instance;
     if (!backend.isAvailable || backend.uid == null) return;
@@ -15,7 +16,10 @@ class PushNotifications {
       await messaging.requestPermission(alert: true, badge: true, sound: true);
       final token = await messaging.getToken();
       if (token != null) await _saveToken(token);
-      messaging.onTokenRefresh.listen(_saveToken);
+      if (!_listening) {
+        _listening = true;
+        messaging.onTokenRefresh.listen(_saveToken);
+      }
     } catch (_) {
       // Notifications remain optional; the in-app notification list works.
     }
@@ -32,3 +36,4 @@ class PushNotifications {
     }, SetOptions(merge: true));
   }
 }
+

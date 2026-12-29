@@ -105,6 +105,10 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('registration_complete', true);
       await AccountStore.markRegistrationCompleted();
+      if (widget.login && mounted && !await PinSecurity.confirm(context, login: true)) {
+        await prefs.setBool('session_active', false);
+        return;
+      }
       await prefs.setBool('session_active', true);
       if (!prefs.containsKey('customer_trial_started_at')) {
         await prefs.setString('customer_trial_started_at', DateTime.now().toIso8601String());

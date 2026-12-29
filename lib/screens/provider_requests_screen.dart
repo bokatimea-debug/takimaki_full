@@ -28,14 +28,20 @@ class _ProviderRequestsScreenState extends State<ProviderRequestsScreen> {
   Future<void> _load() async {
     _requests = await LocalMarketplaceStore.providerRequests();
     _requests.sort((a, b) {
-      final aSos = a['is_sos'] == true;
-      final bSos = b['is_sos'] == true;
+      final aSos = _priority(a);
+      final bSos = _priority(b);
       if (aSos != bSos) return aSos ? -1 : 1;
       return (b['created_at']?.toString() ?? '').compareTo(
         a['created_at']?.toString() ?? '',
       );
     });
     if (mounted) setState(() {});
+  }
+
+  bool _priority(Map<String, dynamic> request) {
+    final start = WorkSchedule.start(request);
+    return request['is_sos'] == true || (start != null && start.isAfter(DateTime.now()) &&
+        start.isBefore(DateTime.now().add(const Duration(hours: 72))));
   }
 
   Future<void> _acceptSos(Map<String, dynamic> request) async {
@@ -102,23 +108,24 @@ class _ProviderRequestsScreenState extends State<ProviderRequestsScreen> {
                       ? ''
                       : '${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}';
                   final isSos = request['is_sos'] == true;
+                  final urgent = _priority(request);
                   final fee = request['listed_price'];
                   final priced = fee is int && fee > 0;
                   final address = (request['address'] ?? '').toString()
                       .replaceFirst(RegExp(r',?\s+Magyarország$'), '');
                   return TakiPanel(
-                    color: isSos ? const Color(0xFFFFE2D6) : index.isEven ? takiFieldSurface : takiYellowSoft,
+                    color: urgent ? const Color(0xFFFFE2D6) : index.isEven ? takiFieldSurface : takiYellowSoft,
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                     child: Padding(
                       padding: EdgeInsets.zero,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (isSos) ...[
+                          if (urgent) ...[
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(color: takiOrange, borderRadius: BorderRadius.circular(20)),
-                              child: Text('⚡ Expressz', style: const TextStyle(fontWeight: FontWeight.w900, color: takiTealDark)),
+                              child: Text(isSos ? '⚡ Expressz' : '72 órán belül', style: const TextStyle(fontWeight: FontWeight.w900, color: takiTealDark)),
                             ),
                             const SizedBox(height: 2),
                           ],

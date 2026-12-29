@@ -370,7 +370,7 @@ class LocalMarketplaceStore {
     final order = (await _read(customerOrdersKey)).where((r) => r['request_id'] == requestId).firstOrNull;
     final result = merged.values.where((item) => item['request_id'].toString() == requestId &&
         item['request_revision'] == order?['revision']).toList();
-    await _write(offersKey, merged.values.toList());
+    if (merged.isNotEmpty) await _write(offersKey, merged.values.toList());
     return result;
   }
 
