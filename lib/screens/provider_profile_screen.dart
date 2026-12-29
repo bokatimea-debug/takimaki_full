@@ -39,16 +39,8 @@ class _S extends State<ProviderProfileScreen> {
   }
 
   Future<void> _load() async {
-    await WorkflowStore.refreshRatingSummary('provider');
     final prefs = await SharedPreferences.getInstance();
     final p = await ProfilePhotoLoader.loadAny(role: 'provider');
-    final tickets = await WorkflowStore.ownTickets('provider');
-    final requests = await LocalMarketplaceStore.providerRequests();
-    final unreadNotices = await WorkflowStore.unreadNotificationCount(
-      'provider',
-    );
-    final unreadWorks = await WorkflowStore.unreadAcceptedWorkCount('provider');
-    final unreadMessages = await LocalChatStore.unreadCount('provider');
     if (!mounted) return;
     setState(() {
       _photo = p;
@@ -70,13 +62,6 @@ class _S extends State<ProviderProfileScreen> {
           prefs.getString('profile_city') ??
           'Budapest';
       _rating = prefs.getDouble("provider_rating") ?? 0;
-      _ticketCount = tickets.length;
-      _newRequestCount = requests
-          .where((request) => request['status'] != 'accepted')
-          .length;
-      _unreadNoticeCount = unreadNotices;
-      _unreadWorkCount = unreadWorks;
-      _unreadMessageCount = unreadMessages;
       final rawServices = prefs.getString("provider_services") ?? "[]";
       try {
         final decoded = (json.decode(rawServices) as List)
@@ -93,6 +78,26 @@ class _S extends State<ProviderProfileScreen> {
       final from = prefs.getString("provider_wd_from") ?? "09:00";
       final to = prefs.getString("provider_wd_to") ?? "18:00";
       _availability = "$from–$to";
+    });
+    await WorkflowStore.refreshRatingSummary('provider');
+    final tickets = await WorkflowStore.ownTickets('provider');
+    final requests = await LocalMarketplaceStore.providerRequests();
+    final unreadNotices = await WorkflowStore.unreadNotificationCount(
+      'provider',
+    );
+    final unreadWorks = await WorkflowStore.unreadAcceptedWorkCount('provider');
+    final unreadMessages = await LocalChatStore.unreadCount('provider');
+    if (!mounted) return;
+    setState(() {
+      _ticketCount = tickets.length;
+      _newRequestCount = requests
+          .where((request) => request['status'] != 'accepted')
+          .length;
+      _unreadNoticeCount = unreadNotices;
+      _unreadWorkCount = unreadWorks;
+      _unreadMessageCount = unreadMessages;
+      _rating = prefs.getDouble("provider_rating") ?? 0;
+      _success = prefs.getInt("provider_success_count") ?? 0;
     });
   }
 
@@ -647,3 +652,4 @@ class _RedBadge extends StatelessWidget {
     ),
   );
 }
+

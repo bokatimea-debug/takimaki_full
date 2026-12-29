@@ -28,6 +28,7 @@ class _ProviderEditProfileScreenState extends State<ProviderEditProfileScreen> {
   ImageProvider? _photoImage;
   TimeOfDay? _wdFrom, _wdTo, _weFrom, _weTo, _sunFrom, _sunTo;
   bool _holidays = false;
+  TimeOfDay? _holidayFrom, _holidayTo;
   bool _loading = true;
   bool _saving = false;
 
@@ -81,6 +82,8 @@ class _ProviderEditProfileScreenState extends State<ProviderEditProfileScreen> {
                   : prefs.getString('provider_we_to')),
         );
         _holidays = prefs.getBool('provider_holidays') ?? false;
+        _holidayFrom = _parse(prefs.getString('provider_holiday_from'));
+        _holidayTo = _parse(prefs.getString('provider_holiday_to'));
         _loading = false;
       });
     } catch (_) {
@@ -114,13 +117,13 @@ class _ProviderEditProfileScreenState extends State<ProviderEditProfileScreen> {
       ? '--:--'
       : '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 
-  Future<bool> _pickRange({required bool weekend, bool sunday = false}) async {
-    final fromInit = sunday
+  Future<bool> _pickRange({required bool weekend, bool sunday = false, bool holiday = false}) async {
+    final fromInit = holiday ? (_holidayFrom ?? const TimeOfDay(hour: 9, minute: 0)) : sunday
         ? (_sunFrom ?? const TimeOfDay(hour: 9, minute: 0))
         : weekend
         ? (_weFrom ?? const TimeOfDay(hour: 9, minute: 0))
         : (_wdFrom ?? const TimeOfDay(hour: 9, minute: 0));
-    final toInit = sunday
+    final toInit = holiday ? (_holidayTo ?? const TimeOfDay(hour: 17, minute: 0)) : sunday
         ? (_sunTo ?? const TimeOfDay(hour: 17, minute: 0))
         : weekend
         ? (_weTo ?? const TimeOfDay(hour: 17, minute: 0))
@@ -142,7 +145,11 @@ class _ProviderEditProfileScreenState extends State<ProviderEditProfileScreen> {
       return false;
     }
     setState(() {
-      if (sunday) {
+      if (holiday) {
+        _holidayFrom = from;
+        _holidayTo = to;
+        _holidays = true;
+      } else if (sunday) {
         _sunFrom = from;
         _sunTo = to;
       } else if (weekend) {
@@ -198,6 +205,8 @@ class _ProviderEditProfileScreenState extends State<ProviderEditProfileScreen> {
         await _write(prefs, 'provider_wd_to', _fmt(_wdTo));
       }
       for (final entry in {
+        'wd': [_wdFrom, _wdTo],
+        'holiday': [_holidayFrom, _holidayTo],
         'sat': [_weFrom, _weTo],
         'sun': [_sunFrom, _sunTo],
       }.entries) {
@@ -216,8 +225,9 @@ class _ProviderEditProfileScreenState extends State<ProviderEditProfileScreen> {
       await FirebaseBackend.instance.saveProfile({
         'role': 'provider',
         'first_name': _firstName,
-        'bio': _bio.text.trim(),
-        'city': _city,
+        'profile_photo_b64': prefs.getString('profile_photo_b64'),
+        'provider_bio': _bio.text.trim(),
+        'provider_city': _city,
         'weekday_from': _fmt(_wdFrom),
         'weekday_to': _fmt(_wdTo),
         'weekend_from': _fmt(_weFrom),
@@ -276,8 +286,14 @@ class _ProviderEditProfileScreenState extends State<ProviderEditProfileScreen> {
           icon: Icons.work_outline_rounded,
           color: takiMint,
           onTap: _loading || _saving ? null : () => _pickRange(weekend: false),
-          enabled: null,
-          onChanged: null,
+          enabled: _wdFrom != null,
+          onChanged: _loading || _saving ? null : (value) async {
+            if (value) {
+              await _pickRange(weekend: false);
+            } else if (mounted) {
+              setState(() { _wdFrom = null; _wdTo = null; });
+            }
+          },
         ),
         const SizedBox(height: 8),
         _TimeCard(
@@ -322,14 +338,18 @@ class _ProviderEditProfileScreenState extends State<ProviderEditProfileScreen> {
         const SizedBox(height: 8),
         _TimeCard(
           title: 'Ünnepnap',
-          subtitle: _holidays ? 'Igen' : 'Nem',
+          subtitle: _holidays ? '${_fmt(_holidayFrom)} – ${_fmt(_holidayTo)}' : 'Nem',
           icon: Icons.celebration_outlined,
           color: takiYellowSoft,
-          onTap: null,
+          onTap: _loading || _saving ? null : () => _pickRange(weekend: false, holiday: true),
           enabled: _holidays,
-          onChanged: _loading || _saving
-              ? null
-              : (value) => setState(() => _holidays = value),
+          onChanged: _loading || _saving ? null : (value) async {
+            if (value) {
+              await _pickRange(weekend: false, holiday: true);
+            } else if (mounted) {
+              setState(() { _holidays = false; _holidayFrom = null; _holidayTo = null; });
+            }
+          },
         ),
         ProfileEditorActions(enabled: !_loading, busy: _saving, onSave: _save),
       ],
@@ -409,3 +429,4 @@ class _TimeCard extends StatelessWidget {
     ),
   );
 }
+

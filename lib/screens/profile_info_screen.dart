@@ -19,6 +19,7 @@ class ProfileInfoScreen extends StatefulWidget {
 class _ProfileInfoScreenState extends State<ProfileInfoScreen> {
   final lastCtrl = TextEditingController();
   final firstCtrl = TextEditingController();
+  final emailCtrl = TextEditingController();
   File? photo;
   bool _saving = false;
 
@@ -36,13 +37,15 @@ class _ProfileInfoScreenState extends State<ProfileInfoScreen> {
   bool get _canContinue =>
       lastCtrl.text.trim().isNotEmpty &&
       firstCtrl.text.trim().isNotEmpty &&
-      photo != null;
+      photo != null &&
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(emailCtrl.text.trim());
 
   Future<void> _next() async {
     if (!_canContinue || _saving) return;
     setState(() => _saving = true);
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('registration_email', emailCtrl.text.trim());
       await prefs.setString('registration_last_name', lastCtrl.text.trim());
       await prefs.setString('registration_first_name', firstCtrl.text.trim());
       await prefs.setString('customer_last_name', lastCtrl.text.trim());
@@ -67,6 +70,7 @@ class _ProfileInfoScreenState extends State<ProfileInfoScreen> {
   void dispose() {
     lastCtrl.dispose();
     firstCtrl.dispose();
+    emailCtrl.dispose();
     super.dispose();
   }
 
@@ -78,7 +82,7 @@ class _ProfileInfoScreenState extends State<ProfileInfoScreen> {
             const OnboardingSteps(current: 0),
             const OnboardingHeading(
               title: 'Ismerjünk meg!',
-              subtitle: 'Add meg a nevedet, és válassz egy profilképet.',
+              subtitle: 'Add meg a nevedet, az e-mail-címedet és a profilképedet.',
             ),
             OnboardingCard(
               child: Column(
@@ -175,7 +179,7 @@ class _ProfileInfoScreenState extends State<ProfileInfoScreen> {
                   TextField(
                     controller: firstCtrl,
                     textCapitalization: TextCapitalization.words,
-                    textInputAction: TextInputAction.done,
+                    textInputAction: TextInputAction.next,
                     autofillHints: const [AutofillHints.givenName],
                     style: const TextStyle(fontSize: 16, color: takiNavy),
                     decoration: onboardingField(
@@ -184,6 +188,18 @@ class _ProfileInfoScreenState extends State<ProfileInfoScreen> {
                     ),
                     onChanged: (_) => setState(() {}),
                   ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.done,
+                    autofillHints: const [AutofillHints.email],
+                    style: const TextStyle(fontSize: 16, color: takiNavy),
+                    decoration: onboardingField(label: 'E-mail-cím *', icon: Icons.email_outlined),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text('Az e-mail-címet később is megerősítheted.', style: TextStyle(color: takiMint)),
                 ],
               ),
             ),
@@ -196,3 +212,4 @@ class _ProfileInfoScreenState extends State<ProfileInfoScreen> {
         ),
       );
 }
+

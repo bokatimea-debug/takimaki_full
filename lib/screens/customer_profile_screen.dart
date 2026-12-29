@@ -34,18 +34,8 @@ class _S extends State<CustomerProfileScreen> {
   }
 
   Future<void> _load() async {
-    await WorkflowStore.refreshRatingSummary('customer');
     final prefs = await SharedPreferences.getInstance();
     final p = await ProfilePhotoLoader.loadAny(role: 'customer');
-    final tickets = await WorkflowStore.ownTickets('customer');
-    final unreadNotices = await WorkflowStore.unreadNotificationCount(
-      'customer',
-    );
-    final unreadMessages = await LocalChatStore.unreadCount('customer');
-    final unreadOffers = await WorkflowStore.unreadCountByTitle(
-      'customer',
-      'Új ajánlat érkezett',
-    );
     final first =
         prefs.getString("customer_first_name") ??
         prefs.getString("registration_first_name") ??
@@ -61,10 +51,22 @@ class _S extends State<CustomerProfileScreen> {
       _bio = prefs.getString("customer_bio") ?? "";
       _success = prefs.getInt("customer_success_count") ?? 0;
       _rating = prefs.getDouble("customer_rating") ?? 0;
+    });
+    await WorkflowStore.refreshRatingSummary('customer');
+    final tickets = await WorkflowStore.ownTickets('customer');
+    final unreadNotices = await WorkflowStore.unreadNotificationCount(
+      'customer',
+    );
+    final unreadMessages = await LocalChatStore.unreadCount('customer');
+    final unreadOffers = await LocalMarketplaceStore.pendingOfferCount();
+    if (!mounted) return;
+    setState(() {
       _ticketCount = tickets.length;
       _unreadNoticeCount = unreadNotices;
       _unreadMessageCount = unreadMessages;
       _unreadOfferCount = unreadOffers;
+      _rating = prefs.getDouble("customer_rating") ?? 0;
+      _success = prefs.getInt("customer_success_count") ?? 0;
     });
   }
 
@@ -615,3 +617,4 @@ class _Badge extends StatelessWidget {
     ),
   );
 }
+

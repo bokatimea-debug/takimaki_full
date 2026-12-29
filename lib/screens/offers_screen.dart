@@ -1,4 +1,6 @@
+import '../services/pin_security.dart';
 import '../utils/public_name.dart';
+import '../utils/profile_photo_loader.dart';
 import '../widgets/taki_app_bar.dart';
 
 import 'package:flutter/material.dart';
@@ -40,6 +42,7 @@ class _OffersScreenState extends State<OffersScreen> {
   }
 
   Future<void> _accept(Map<String, dynamic> offer) async {
+    if (!await PinSecurity.confirm(context) || !mounted) return;
     try {
       await LocalMarketplaceStore.acceptOffer(offer);
     } on StateError catch (error) {
@@ -154,7 +157,8 @@ class _OffersScreenState extends State<OffersScreen> {
                                   CircleAvatar(
                                     radius: 26,
                                     backgroundColor: takiMint,
-                                    child: Text(
+                                    backgroundImage: _photo(offer),
+                                    child: _photo(offer) != null ? null : Text(
                                       peerNameFor(offer, 'provider')[0],
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w900,
@@ -184,7 +188,33 @@ class _OffersScreenState extends State<OffersScreen> {
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 16),
+                              if ((offer['provider_bio'] ?? '').toString().isNotEmpty)
+                                Padding(padding: const EdgeInsets.only(top: 6),
+                                  child: Text(offer['provider_bio'].toString())),
+                              TextButton.icon(
+                                onPressed: () => showDialog<void>(
+                                  context: context,
+                                  builder: (ctx) => AlertDialog(
+                                    title: Text(peerNameFor(offer, 'provider')),
+                                    content: SingleChildScrollView(child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        CircleAvatar(radius: 56, backgroundImage: _photo(offer),
+                                          child: _photo(offer) == null ? const Icon(Icons.person, size: 40) : null),
+                                        const SizedBox(height: 8),
+                                        Text('★ ${offer['provider_rating'] ?? 'Új'} • ${offer['provider_success_count'] ?? 0} sikeres munka'),
+                                        if ((offer['provider_bio'] ?? '').toString().isNotEmpty)
+                                          Text(offer['provider_bio'].toString()),
+                                      ],
+                                    )),
+                                    actions: [TextButton(onPressed: () => Navigator.pop(ctx),
+                                      child: const Text('Bezárás'))],
+                                  ),
+                                ),
+                                icon: const Icon(Icons.person_outline),
+                                label: const Text('Profil megtekintése'),
+                              ),
+                              const SizedBox(height: 4),
                               Text(
                                 '${offer['price']} Ft',
                                 style: const TextStyle(
@@ -226,6 +256,11 @@ class _OffersScreenState extends State<OffersScreen> {
     ),
   );
 
+  ImageProvider? _photo(Map<String, dynamic> offer) {
+    final bytes = ProfilePhotoLoader.decodePhoto(offer['provider_photo_b64']?.toString());
+    return bytes == null ? null : MemoryImage(bytes);
+  }
+
   String _offerSchedule(Map<String, dynamic> offer) {
     final end = WorkSchedule.end(offer);
     final endText = end == null
@@ -234,3 +269,4 @@ class _OffersScreenState extends State<OffersScreen> {
     return '${offer['date'] ?? ''} • ${offer['time'] ?? ''}–$endText${offer['area_sqm'] == null ? '' : ' • ${offer['area_sqm']} m²'}';
   }
 }
+

@@ -1,3 +1,4 @@
+import '../services/pin_security.dart';
 import '../widgets/google_address_field.dart';
 import '../widgets/taki_app_bar.dart';
 
@@ -49,6 +50,8 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
   int _sosHours = 2;
   final _sosPriceController = TextEditingController();
   String? _editingRequestId;
+  bool _editingExpress = false;
+  final List<DateTime> _selectedDays = [];
   bool _routeDataLoaded = false;
 
   @override
@@ -63,14 +66,21 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
     if (_routeDataLoaded) return;
     _routeDataLoaded = true;
     final args = ModalRoute.of(context)?.settings.arguments;
-    if (args is! Map || args['is_sos'] != true) return;
+    if (args is! Map) return;
+    if (args['selected_days'] is List<DateTime>) {
+      _selectedDays.addAll(args['selected_days'] as List<DateTime>);
+      if (_selectedDays.isNotEmpty) _date = _selectedDays.first;
+      return;
+    }
+    if (args['edit_request'] != true && args['is_sos'] != true) return;
     final order = Map<String, dynamic>.from(args);
     _editingRequestId = (order['request_id'] ?? order['id'] ?? '').toString();
     if (_editingRequestId!.isEmpty) {
       _editingRequestId = null;
       return;
     }
-    _isSos = true;
+    _editingExpress = order['is_sos'] == true;
+    _isSos = _editingExpress;
     _service = (order['service'] ?? order['title'])?.toString();
     _addressController.text = order['address']?.toString() ?? '';
     _areaController.text = order['area_sqm']?.toString() ?? '';
@@ -138,13 +148,14 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
     'Felújítás utáni takarítás',
   }.contains(_service);
 
-  bool get _expressOnly => widget.startAsSos || _editingRequestId != null;
+  bool get _expressOnly => widget.startAsSos || _editingExpress;
 
   bool _validExpressStart(DateTime start, DateTime now) =>
       !start.isBefore(now.add(const Duration(hours: 1))) &&
       !start.isAfter(now.add(const Duration(hours: 72)));
 
   Future<void> _pickDate() async {
+    if (_selectedDays.length > 1) return;
     final now = DateTime.now();
     final first = DateUtils.dateOnly(_expressOnly ? now.add(const Duration(hours: 1)) : now);
     final last = _expressOnly ? DateUtils.dateOnly(now.add(const Duration(hours: 72))) : DateTime(now.year + 1, now.month, now.day);
@@ -157,6 +168,7 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
     );
     if (d != null) setState(() {
       _date = d;
+      _selectedDays.clear();
       if (_expressOnly && _startTime != null && !_validExpressStart(DateTime(d.year, d.month, d.day, _startTime!.hour, _startTime!.minute), DateTime.now())) {
         _startTime = null;
         _endTime = null;
@@ -208,7 +220,7 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
       _startTime!.minute,
     );
     final now = DateTime.now();
-    _isSos = _expressOnly || _validExpressStart(start, now);
+    _isSos = _expressOnly;
     if (_isSos) {
       _sosHours = ((start.difference(now).inMinutes + 59) ~/ 60)
           .clamp(1, 72)
@@ -220,6 +232,7 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
 
   Future<void> _search() async {
     if (_saving) return;
+    if (!await PinSecurity.confirm(context) || !mounted) return;
     setState(() => _saving = true);
     try {
       await _submit();
@@ -318,7 +331,10 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
       );
       return;
     }
-    if (!dateTime.isAfter(DateTime.now())) {
+    final dates = _selectedDays.isEmpty ? [_date!] : _selectedDays;
+    final starts = dates.map((day) => DateTime(day.year, day.month, day.day,
+        _startTime!.hour, _startTime!.minute)).toList();
+    if (starts.any((start) => !start.isAfter(DateTime.now()))) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -342,34 +358,45 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
     final laundry = _service == "Mosodai szolgáltatás" ||
         _requestedOptions.contains('Mosodai szolgáltatás') ||
         _requestedOptions.contains('Helyszíni mosás');
-    final requestId = _editingRequestId ??
-        await LocalMarketplaceStore.createRequest(
-          durationMinutes: durationMinutes,
-          service: _service!,
-          address: _addressController.text.trim(),
-          dateTime: dateTime,
-          note: _noteController.text.trim(),
-          laundryAndIroning: laundry,
-          serviceOptions: _requestedOptions.toList(),
-          areaSqm: _needsArea ? int.parse(_areaController.text.trim()) : null,
-          isExpress: _isSos,
-          listedPrice: fee,
-        );
-    if (_isSos && _editingRequestId != null) {
-      await LocalMarketplaceStore.updateSosRequest(
-        requestId: _editingRequestId!,
+    String requestId;
+    if (_editingRequestId != null) {
+      requestId = _editingRequestId!;
+      await LocalMarketplaceStore.updatePendingRequest(
+        requestId: requestId,
         service: _service!,
         address: _addressController.text.trim(),
         note: _noteController.text.trim(),
-        arrivalWithinHours: _sosHours,
-        listedPrice: fee,
         dateTime: dateTime,
         durationMinutes: durationMinutes,
+        isExpress: _isSos,
+        listedPrice: fee,
+        serviceOptions: _requestedOptions.toList(),
+        areaSqm: _needsArea ? int.parse(_areaController.text.trim()) : null,
+        laundryAndIroning: laundry,
       );
+    } else {
+      final ids = await LocalMarketplaceStore.createRequests(
+        durationMinutes: durationMinutes,
+        service: _service!,
+        address: _addressController.text.trim(),
+        dates: starts,
+        note: _noteController.text.trim(),
+        laundryAndIroning: laundry,
+        serviceOptions: _requestedOptions.toList(),
+        areaSqm: _needsArea ? int.parse(_areaController.text.trim()) : null,
+        isExpress: _isSos,
+        listedPrice: fee,
+      );
+      requestId = ids.first;
     }
     if (!mounted) return;
     if (_editingRequestId != null) {
       Navigator.pop(context, true);
+      return;
+    }
+    if (starts.length > 1 || _isSos) {
+      Navigator.pushNamedAndRemoveUntil(context, '/customer/orders',
+          (route) => route.settings.name == '/customer/profile' || route.isFirst);
       return;
     }
     Navigator.pushReplacementNamed(
@@ -409,7 +436,7 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
         : "${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}";
 
     return Scaffold(
-      appBar: TakiAppBar(title: Text(_editingRequestId != null ? 'Expressz rendelés szerkesztése' : (_isSos ? 'Expressz rendelés' : 'Új megrendelés'))),
+      appBar: TakiAppBar(title: Text(_editingRequestId != null ? 'Rendelés szerkesztése' : (_isSos ? 'Expressz rendelés' : 'Új megrendelés'))),
       body: BrandedBackground(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -557,7 +584,7 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
               onPressed: _pickDate,
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text(dFmt(_date)),
+                child: Text(_selectedDays.length > 1 ? "${_selectedDays.length} kijelölt nap" : dFmt(_date)),
               ),
             ),
             const SizedBox(height: 8),
@@ -693,3 +720,4 @@ class _CustomerSearchScreenState extends State<CustomerSearchScreen> {
     );
   }
 }
+

@@ -15,7 +15,7 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.customer_uid == request.auth.uid;
       function openForOwner() {
         return resource.data.customer_uid == request.auth.uid
-          && (!resource.data.get('is_sos', false) || resource.data.status == 'pending');
+          && resource.data.status in ['pending','offered'];
       }
       function claimsExpress() {
         let old = resource.data;
@@ -43,8 +43,12 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.provider_uid == request.auth.uid;
       allow read: if signedIn() && (resource.data.provider_uid == request.auth.uid ||
         get(/databases/$(database)/documents/requests/$(resource.data.request_id)).data.customer_uid == request.auth.uid);
-      allow update: if signedIn() && resource.data.provider_uid == request.auth.uid
-        && request.resource.data.provider_uid == resource.data.provider_uid;
+      allow update: if signedIn() && (
+        (resource.data.provider_uid == request.auth.uid && request.resource.data.provider_uid == resource.data.provider_uid)
+        || (get(/databases/$(database)/documents/requests/$(resource.data.request_id)).data.customer_uid == request.auth.uid
+          && request.resource.data.status == 'rejected'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])));
+
       allow delete: if signedIn() && resource.data.provider_uid == request.auth.uid;
     }
 
@@ -136,3 +140,4 @@ service cloud.firestore {
     }
   }
 }
+

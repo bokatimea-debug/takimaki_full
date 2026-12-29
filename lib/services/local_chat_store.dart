@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/mock_data.dart';
+import '../utils/public_name.dart';
+import 'firebase_backend.dart';
+import 'remote_chat_store.dart';
 
 class LocalChatStore {
   static const _key = 'local_chat_threads';
@@ -27,6 +30,31 @@ class LocalChatStore {
     }
     await refreshPeers();
     await cleanup();
+  }
+
+  static Future<void> syncAcceptedOrders() async {
+    final backend = FirebaseBackend.instance;
+    final uid = backend.uid;
+    if (!backend.isAvailable || uid == null) return;
+    final orders = await backend.ordersForCurrentUser();
+    for (final order in orders) {
+      if (!const ['Elfogadva', 'Folyamatban', 'Teljesítve'].contains(order['status'])) continue;
+      final role = order['customer_uid'] == uid ? 'customer' : 'provider';
+      final peer = role == 'customer' ? 'provider' : 'customer';
+      final peerUid = order['${peer}_uid']?.toString();
+      if (peerUid == null || peerUid == uid) continue;
+      final thread = MockData.ensureThread(
+        requestId: (order['request_id'] ?? order['id']).toString(),
+        peerName: peerNameFor(order, peer),
+        peerFirstName: order['${peer}_first_name']?.toString(),
+        peerRole: peer, peerId: order['${peer}_id']?.toString(),
+        viewRole: role, peerPhotoB64: order['${peer}_photo_b64']?.toString(),
+      );
+      try {
+        await RemoteChatStore.ensureThread(threadId: thread.id, peerUid: peerUid, peerName: thread.peerName);
+      } catch (_) { /* A later refresh retries the server thread. */ }
+    }
+    await save();
   }
 
   static Future<void> refreshPeers() async {
@@ -130,3 +158,4 @@ class LocalChatStore {
     );
   }
 }
+

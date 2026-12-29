@@ -13,6 +13,7 @@ import "../data/mock_data.dart";
 import "../services/local_chat_store.dart";
 import '../services/remote_chat_store.dart';
 import '../services/remote_media_store.dart';
+import '../services/firebase_backend.dart';
 import "../theme.dart";
 import "../widgets/branded_background.dart";
 
@@ -29,7 +30,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
     super.initState();
     LocalChatStore.load().then((_) {
       if (mounted) setState(() {});
+      awaitRemoteThreads();
     });
+  }
+
+  Future<void> awaitRemoteThreads() async {
+    await LocalChatStore.syncAcceptedOrders();
+    if (mounted) setState(() {});
   }
 
   @override
@@ -171,6 +178,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
         LocalChatStore.save();
         setState(() {});
       }
+    }, onError: (Object error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A beszélgetés szerverkapcsolata nem elérhető.')));
     });
   }
 
@@ -185,31 +194,25 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     final text = _input.text.trim();
     if (text.isEmpty && (mediaUrl == null || mediaUrl.isEmpty)) return;
     final messageId = DateTime.now().microsecondsSinceEpoch.toString();
-    setState(() {
-      _thread.messages.add(
-        MockMessage(
-          id: messageId,
-          threadId: _thread.id,
-          from: "Én",
-          text: text,
-          mediaUrl: mediaUrl,
-          ts: DateTime.now(),
-        ),
+    if (FirebaseBackend.instance.isAvailable) {
+      final sent = await RemoteChatStore.send(
+        threadId: _thread.id, clientMessageId: messageId, text: text, mediaUrl: mediaUrl,
       );
+      if (!sent) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Az üzenet nem ment el. Próbáld újra.')));
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      if (!_thread.messages.any((message) => message.id == messageId)) {
+        _thread.messages.add(MockMessage(id: messageId, threadId: _thread.id,
+          from: 'Én', text: text, mediaUrl: mediaUrl, ts: DateTime.now()));
+      }
     });
     _input.clear();
     await LocalChatStore.save();
-    final sent = await RemoteChatStore.send(
-      threadId: _thread.id,
-      clientMessageId: messageId,
-      text: text,
-      mediaUrl: mediaUrl,
-    );
-    if (!sent && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Az üzenet ezen a telefonon elmentve. Internetkapcsolat után küldd el újra.'),
-      ));
-    }
   }
 
   bool _uploadingImages = false;
@@ -511,3 +514,4 @@ class ChatPeerAvatar extends StatelessWidget {
     );
   }
 }
+

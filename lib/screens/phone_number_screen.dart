@@ -6,7 +6,8 @@ import '../widgets/onboarding_components.dart';
 import 'otp_verify_screen.dart';
 
 class PhoneNumberScreen extends StatefulWidget {
-  const PhoneNumberScreen({super.key});
+  const PhoneNumberScreen({super.key, this.login = false});
+  final bool login;
 
   @override
   State<PhoneNumberScreen> createState() => _PhoneNumberScreenState();
@@ -51,7 +52,7 @@ class _PhoneNumberScreenState extends State<PhoneNumberScreen> {
     }
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => OtpVerifyScreen(phone)),
+      MaterialPageRoute(builder: (_) => OtpVerifyScreen(phone, login: widget.login)),
     );
   }
 
@@ -116,3 +117,4 @@ class _PhoneNumberScreenState extends State<PhoneNumberScreen> {
         ),
       );
 }
+

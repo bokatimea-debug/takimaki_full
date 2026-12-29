@@ -355,3 +355,13 @@ GitHubon a codex/takimaki-108 ágban teljes forráscheckpoint és specifikáció
 - Az 1–72 órán belüli expressz munkához pozitív, egész forintban megadott díj szükséges, szerkesztéskor is. A korábbi hiányzó díj a Szerkesztés gombbal pótolható.
 - A szolgáltató tömör kártyán látja a díjat és az időpontot. A díj nélküli munka az összeg pótlásáig nem vállalható.
 - Az elfogadás egyetlen tranzakcióval, másik fiókból, kezdés előtt történhet. Az élesítéshez a Firestore szabályait is frissíteni kell. Két külön fiókos telefonos ellenőrzés még szükséges.
+
+
+25. 2026. DECEMBER 29. — REGISZTRÁCIÓ, RENDELÉSEK ÉS NAPTÁR
+- Egy fiók, két szerep, azonos név és profilfotó; profil azonnali megjelenítése helyi adatokból, hálózati számlálók később.
+- Regisztrációnál kötelező e-mail-cím, később megerősíthető; SMS hitelesítés kötelező, Firebase Phone Auth, elfogadott tesztkód nem lehet kliensoldali demó.
+- Opcionális hatjegyű, kétszer megadott eszköz-PIN, titkosított operációsrendszer-tárolás. Kikapcsolható, rendeléseknél, vagy belépéskor és rendeléseknél kérhető; módosítás PIN-nel, visszaállítás SMS újrahitelesítéssel.
+- Normál rendelés sosem lesz automatikusan expressz; csak expressznél kötelező pozitív munkadíj, 1–72 órás kezdés. Normálnál 1 évre előre lehet dátumot választani.
+- Megrendelői naptárból több nap tetszőleges kijelölése, közös űrlap, külön rendelési rekord minden napra, Firestore batch. Szolgáltatói naptárból több napra lezárás vagy egyedi időintervallum, általános elérhetőség visszaállítható. Más meglévő elfogadott munkát nem töröl.
+- Nyitott rendelés szerkesztése és törlése a részleteken belül; elfogadás után lemondás. Új ajánlatok számlálója rendelésenként; szolgáltatói kép és bemutatkozás megtekinthető.
+- Valós SMS, e-mail, push, Firestore/Storage többkészülékes működés és aláírás végső ellenőrzése külön kiadási bizonyítékot igényel; a forrás megléte nem bizonyít éles telepítést.

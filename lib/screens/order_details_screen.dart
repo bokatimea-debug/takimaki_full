@@ -29,7 +29,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   String get _role =>
       _order['view_role'] == 'provider' ? 'provider' : 'customer';
   Future<void> _reload() async {
-    final data = await LocalMarketplaceStore.customerOrders();
+    final data = _role == 'provider' ? await LocalMarketplaceStore.providerOrders() : await LocalMarketplaceStore.customerOrders();
     final current = data
         .where((w) => WorkSchedule.id(w) == _requestId)
         .firstOrNull;
@@ -433,6 +433,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     final isProvider = _order['view_role'] == 'provider';
     final status = _value('status', 'Függőben');
     final price = _value('price', _value('offered_price', ''));
+    final pending = !isProvider && LocalMarketplaceStore.pendingOrder(_order);
     final canChat = const [
       'Elfogadva',
       'Folyamatban',
@@ -454,7 +455,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 10),
-              _Detail(
+              if (!pending) _Detail(
                 icon: Icons.person_outline,
                 label: 'Partner',
                 value: isProvider
@@ -483,7 +484,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   label: 'Kért szolgáltatások',
                   value: (_order['service_options'] as List).join(' • '),
                 ),
-              _Detail(
+              if (!pending || _order['is_sos'] == true) _Detail(
                 icon: Icons.payments_outlined,
                 label: 'Ár',
                 value: price.isEmpty ? 'Nincs megadva' : '$price Ft',
@@ -536,12 +537,45 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   label: 'Beküldött panasz',
                   value: _value('complaint'),
                 ),
-              if (_order['laundry_and_ironing'] == true)
-                const _Detail(
-                  icon: Icons.local_laundry_service_outlined,
-                  label: 'Apartmantakarítás',
-                  value: 'Mosással és vasalással',
+              if (pending) ...[
+                if (_order['is_sos'] != true)
+                  FilledButton.icon(
+                    onPressed: () async {
+                      await Navigator.pushNamed(context, '/offers', arguments: _order);
+                      await _reload();
+                    },
+                    icon: const Icon(Icons.local_offer_outlined),
+                    label: const Text('Beérkezett ajánlatok'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _guard(() async {
+                    await Navigator.pushNamed(context, '/customer/search',
+                        arguments: {..._order, 'edit_request': true});
+                  }),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Szerkesztés'),
                 ),
+                TextButton.icon(
+                  onPressed: _busy ? null : () => _guard(() async {
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Rendelés törlése'),
+                        content: const Text('Biztosan törlöd a még el nem fogadott rendelést?'),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Mégse')),
+                          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Törlés')),
+                        ],
+                      ),
+                    );
+                    if (confirmed != true) return;
+                    await LocalMarketplaceStore.deletePendingRequest(_requestId);
+                    if (mounted) Navigator.pop(context, true);
+                  }),
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Törlés'),
+                ),
+              ],
               const SizedBox(height: 8),
               if (isApartmentCleaning && const ['Elfogadva', 'Folyamatban', 'Teljesítve'].contains(status))
                 FilledButton.tonalIcon(
@@ -659,3 +693,4 @@ class _Detail extends StatelessWidget {
     );
   }
 }
+

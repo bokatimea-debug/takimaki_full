@@ -1,3 +1,4 @@
+import '../services/pin_security.dart';
 import '../widgets/service_choice_grid.dart';
 import '../utils/public_name.dart';
 import '../widgets/taki_app_bar.dart';
@@ -63,6 +64,7 @@ class _ProviderRequestsScreenState extends State<ProviderRequestsScreen> {
       ),
     );
     if (confirmed != true) return;
+    if (!mounted || !await PinSecurity.confirm(context)) return;
     try {
       await LocalMarketplaceStore.acceptSosRequest(request);
       if (!mounted) return;
@@ -227,3 +229,4 @@ class _ProviderRequestsScreenState extends State<ProviderRequestsScreen> {
     ),
   );
 }
+

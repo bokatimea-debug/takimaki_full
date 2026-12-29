@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme.dart';
+import 'account_security_screen.dart';
+import '../services/account_auth.dart';
 import '../services/device_workflow.dart';
 import '../widgets/branded_background.dart';
 
@@ -76,6 +78,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (confirmed != true) return;
     final sp = await SharedPreferences.getInstance();
     await sp.setBool('session_active', false);
+    if (AccountAuth.configured) await AccountAuth.auth.signOut();
     if (!mounted) return;
     Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
   }
@@ -144,6 +147,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               TakiPanel(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                 child: ListTile(
+                  dense: true, leading: const Icon(Icons.lock_outline),
+                  title: const Text('Fiókbiztonság'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountSecurityScreen())),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TakiPanel(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                child: ListTile(
                   dense: true,
                   visualDensity: VisualDensity.compact,
                   leading: const Icon(Icons.sync_alt_rounded),
@@ -201,3 +214,4 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 }
+

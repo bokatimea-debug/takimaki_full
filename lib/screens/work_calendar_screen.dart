@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../services/availability_store.dart';
 
 import '../services/local_marketplace_store.dart';
 import '../theme.dart';
@@ -17,6 +19,51 @@ class _WorkCalendarScreenState extends State<WorkCalendarScreen> {
   String _role = 'customer';
   List<Map<String, dynamic>> _works = [];
   bool _loaded = false;
+  bool _multi = false;
+  final Set<DateTime> _selected = {};
+  Map<String, String> _overrides = {};
+
+  bool _selectedDay(DateTime day) => _multi ? _selected.contains(DateUtils.dateOnly(day)) : DateUtils.isSameDay(day, _day);
+  void _selectDay(DateTime day) => setState(() {
+    _day = day;
+    if (_multi && !day.isBefore(DateUtils.dateOnly(DateTime.now()))) {
+      if (!_selected.add(day)) _selected.remove(day);
+    }
+  });
+
+  Future<void> _saveAvailability(String? value) async {
+    try {
+      await AvailabilityStore.setDays(_selected, value);
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _overrides = AvailabilityStore.read(prefs);
+        _selected.clear();
+        _multi = false;
+      });
+    } on StateError catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message.toString())));
+    }
+  }
+
+  Future<void> _pickAvailability() async {
+    final from = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 9, minute: 0), helpText: 'Kezdés');
+    if (from == null || !mounted) return;
+    final to = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 17, minute: 0), helpText: 'Befejezés');
+    if (to == null || !mounted) return;
+    if (to.hour * 60 + to.minute <= from.hour * 60 + from.minute) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A befejezésnek a kezdés után kell lennie.')));
+      return;
+    }
+    String hm(TimeOfDay t) => '${_two(t.hour)}:${_two(t.minute)}';
+    await _saveAvailability('${hm(from)}–${hm(to)}');
+  }
+
+  Color _calendarColor(DateTime day) {
+    final value = _overrides[AvailabilityStore.dayKey(day)];
+    return value == 'closed' ? Colors.grey.shade300 : value != null ? takiMint : _dayColor(day.weekday);
+  }
+
 
   @override
   void didChangeDependencies() {
@@ -28,6 +75,8 @@ class _WorkCalendarScreenState extends State<WorkCalendarScreen> {
   }
 
   Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted && _role == 'provider') setState(() => _overrides = AvailabilityStore.read(prefs));
     final works = _role == 'provider'
         ? await LocalMarketplaceStore.providerOrders()
         : await LocalMarketplaceStore.customerOrders();
@@ -150,19 +199,19 @@ class _WorkCalendarScreenState extends State<WorkCalendarScreen> {
               final number = index - leading + 1;
               if (number < 1 || number > days) return const SizedBox.shrink();
               final date = DateTime(_day.year, _day.month, number);
-              final selected = DateUtils.isSameDay(date, _day);
+              final selected = _selectedDay(date);
               final today = DateUtils.isSameDay(date, DateTime.now());
               final count = _count(date);
               return InkWell(
                 key: ValueKey('month-day-$number'),
                 borderRadius: BorderRadius.circular(15),
-                onTap: () => setState(() => _day = date),
+                onTap: () => _selectDay(date),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
                   decoration: BoxDecoration(
                     color: selected
                         ? takiTeal
-                        : (today ? takiYellowSoft : _dayColor(date.weekday)),
+                        : (today ? takiYellowSoft : _calendarColor(date)),
                     borderRadius: BorderRadius.circular(15),
                     border: Border.all(
                       color: selected
@@ -260,7 +309,17 @@ class _WorkCalendarScreenState extends State<WorkCalendarScreen> {
               selected: {_week},
               onSelectionChanged: (v) => setState(() => _week = v.single),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              key: const ValueKey('calendar-multi-select'),
+              onPressed: () => setState(() {
+                _multi = !_multi;
+                _selected.clear();
+                if (_multi && !_day.isBefore(DateUtils.dateOnly(DateTime.now()))) _selected.add(DateUtils.dateOnly(_day));
+              }),
+              icon: Icon(_multi ? Icons.close : Icons.checklist),
+              label: Text(_multi ? 'Kijelölés megszüntetése' : 'Több nap kijelölése'),
+            ),
             if (!_week) _monthGrid(),
             if (_week)
               Container(
@@ -302,19 +361,19 @@ class _WorkCalendarScreenState extends State<WorkCalendarScreen> {
                       child: Row(
                         children: List.generate(7, (i) {
                           final day = monday.add(Duration(days: i));
-                          final selected = DateUtils.isSameDay(day, _day);
+                          final selected = _selectedDay(day);
                           final count = _count(day);
                           return Expanded(child: Padding(
                             padding: EdgeInsets.only(right: i == 6 ? 0 : 4),
                             child: InkWell(
                             key: ValueKey('week-day-$i'),
                             borderRadius: BorderRadius.circular(18),
-                            onTap: () => setState(() => _day = day),
+                            onTap: () => _selectDay(day),
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 180),
                               padding: const EdgeInsets.symmetric(vertical: 7),
                               decoration: BoxDecoration(
-                                color: selected ? takiTeal : _dayColor(day.weekday),
+                                color: selected ? takiTeal : _calendarColor(day),
                                 borderRadius: BorderRadius.circular(18),
                                 border: Border.all(color: selected ? takiTeal : const Color(0xFFD4DFDC)),
                               ),
@@ -345,7 +404,42 @@ class _WorkCalendarScreenState extends State<WorkCalendarScreen> {
                   ],
                 ),
               ),
-            const SizedBox(height: 18),
+            if (_multi) ...[
+              Text('${_selected.length} kijelölt nap'),
+              if (_role == 'customer')
+                FilledButton.icon(
+                  onPressed: _selected.isEmpty ? null : () async {
+                    final days = _selected.toList()..sort();
+                    await Navigator.pushNamed(context, '/customer/search', arguments: {'selected_days': days});
+                    if (mounted) {
+                      setState(() { _multi = false; _selected.clear(); });
+                      await _load();
+                    }
+                  },
+                  icon: const Icon(Icons.add),
+                  label: const Text('Új megrendelés a kijelölt napokra'),
+                )
+              else ...[
+                FilledButton(onPressed: _selected.isEmpty ? null : () => _saveAvailability('closed'),
+                    child: const Text('Nem vagyok elérhető')),
+                OutlinedButton(onPressed: _selected.isEmpty ? null : _pickAvailability,
+                    child: const Text('Egyedi elérhetőség')),
+                TextButton(onPressed: _selected.isEmpty ? null : () => _saveAvailability(null),
+                    child: const Text('Általános elérhetőség visszaállítása')),
+              ],
+            ] else if (_role == 'customer' && !_day.isBefore(DateUtils.dateOnly(DateTime.now())))
+              FilledButton.icon(
+                onPressed: () async {
+                  await Navigator.pushNamed(context, '/customer/search', arguments: {'selected_days': [_day]});
+                  await _load();
+                },
+                icon: const Icon(Icons.add),
+                label: const Text('Új megrendelés erre a napra'),
+              )
+            else if (_role == 'provider' && _overrides.containsKey(AvailabilityStore.dayKey(_day)))
+              Text(_overrides[AvailabilityStore.dayKey(_day)] == 'closed'
+                ? 'Nem elérhető' : 'Egyedi elérhetőség: ${_overrides[AvailabilityStore.dayKey(_day)]}'),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(child: Text('${_day.year}. ${_two(_day.month)}. ${_two(_day.day)}.', style: Theme.of(context).textTheme.titleLarge)),
@@ -416,3 +510,4 @@ class _WorkCalendarScreenState extends State<WorkCalendarScreen> {
     );
   }
 }
+

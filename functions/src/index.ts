@@ -59,6 +59,15 @@ async function notifyUser(uid: string | undefined, title: string, body: string, 
 }
 
 /** Sends push for shared marketplace state changes. */
+export const notifyNewOffer = onDocumentWritten({ region: "europe-west3", document: "offers/{offerId}" }, async (event) => {
+  const before = event.data?.before.data();
+  const offer = event.data?.after.data();
+  if (!offer || offer.status !== "pending" || (before && before.price === offer.price && before.note === offer.note)) return;
+  const request = (await db.collection("requests").doc(offer.request_id).get()).data();
+  if (!request || !["pending", "offered"].includes(request.status)) return;
+  await notifyUser(request.customer_uid, "Új ajánlat érkezett", `${offer.provider_name ?? "Szolgáltató"} • ${offer.price} Ft`, { orderId: offer.request_id, role: "customer" });
+});
+
 export const notifyOrderChange = onDocumentWritten({ region: "europe-west3", document: "orders/{orderId}" }, async (event) => {
   const current = event.data?.after.data();
   if (!current) return;
@@ -147,3 +156,4 @@ export const submitProblemTicket = onCall({ region: "europe-west3" }, async (req
   await db.collection("problem_tickets").doc(id).create({ order_id: orderId, reporter_uid: request.auth.uid, reason, description, status: "received", created_at: admin.firestore.FieldValue.serverTimestamp() });
   return { ticketId: id };
 });
+

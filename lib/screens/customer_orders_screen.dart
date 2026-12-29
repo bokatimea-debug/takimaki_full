@@ -7,7 +7,7 @@ import '../services/local_marketplace_store.dart';
 import '../theme.dart';
 import '../widgets/branded_background.dart';
 import '../utils/work_schedule.dart';
-import 'customer_search_screen.dart';
+
 
 class CustomerOrdersScreen extends StatefulWidget {
   const CustomerOrdersScreen({super.key});
@@ -17,6 +17,8 @@ class CustomerOrdersScreen extends StatefulWidget {
 
 class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
   List<Map<String, dynamic>> _orders = [];
+  final Map<String, int> _offerCounts = {};
+  bool _loading = true;
   @override
   void initState() {
     super.initState();
@@ -25,6 +27,12 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
 
   Future<void> _load() async {
     _orders = await LocalMarketplaceStore.customerOrders();
+    if (mounted) setState(() => _loading = false);
+    await Future.wait(_orders.where(LocalMarketplaceStore.pendingOrder).map((order) async {
+      final id = (order['request_id'] ?? order['id']).toString();
+      final offers = await LocalMarketplaceStore.offersFor(id);
+      _offerCounts[id] = offers.where((offer) => offer['status'] == 'pending').length;
+    }));
     if (mounted) setState(() {});
   }
 
@@ -32,7 +40,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: TakiAppBar(title: const Text('Rendeléseim')),
     body: BrandedBackground(
-      child: _orders.isEmpty
+      child: _loading ? const Center(child: CircularProgressIndicator()) : _orders.isEmpty
           ? const TakiEmptyState(
               icon: Icons.receipt_long_outlined,
               title: 'Még nincs rendelésed',
@@ -44,10 +52,8 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
               separatorBuilder: (_, __) => const SizedBox(height: 6),
               itemBuilder: (context, index) {
                 final order = _orders[index];
-                final status = order['status']?.toString();
-                final editable = order['is_sos'] == true &&
-                    (status == 'pending' ||
-                        status == 'Expressz rendelés közzétéve');
+                final count = LocalMarketplaceStore.pendingOrder(order)
+                    ? (_offerCounts[(order['request_id'] ?? order['id']).toString()] ?? 0) : 0;
                 final end = WorkSchedule.end(order);
                 final endText = end == null
                     ? ''
@@ -78,45 +84,16 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
                       '${order['date'] ?? ''} • ${order['time'] ?? ''}–$endText${order['area_sqm'] == null ? '' : ' • ${order['area_sqm']} m²'}\n${order['status'] ?? 'Függőben'}',
                     ),
                         isThreeLine: false,
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: count > 0 ? Chip(label: Text('$count ajánlat')) : const Icon(Icons.chevron_right),
                         onTap: () async {
                       await Navigator.pushNamed(
                         context,
-                        order['status'] == 'Függőben'
-                            ? '/offers'
-                            : '/order/details',
+                        '/order/details',
                         arguments: {...order, 'view_role': 'customer'},
                       );
                           await _load();
                         },
                       ),
-                      if (editable)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 0, 8, 4),
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: OutlinedButton.icon(
-                              key: ValueKey('edit-order-${order['request_id'] ?? order['id']}'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 36),
-                                padding: const EdgeInsets.symmetric(horizontal: 10),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              icon: const Icon(Icons.edit_outlined, size: 16),
-                              label: const Text('Szerkesztés'),
-                              onPressed: () async {
-                                final changed = await Navigator.push<bool>(
-                                  context,
-                                  MaterialPageRoute(
-                                    settings: RouteSettings(arguments: order),
-                                    builder: (_) => const CustomerSearchScreen(startAsSos: true),
-                                  ),
-                                );
-                                if (changed == true) await _load();
-                              },
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                 );
@@ -125,3 +102,4 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
     ),
   );
 }
+

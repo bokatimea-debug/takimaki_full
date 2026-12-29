@@ -13,9 +13,17 @@ class RemoteChatStore {
     final backend = FirebaseBackend.instance;
     final uid = backend.uid;
     if (!backend.isAvailable || uid == null || peerUid.isEmpty || peerUid == uid) return;
-    await backend.firestore.collection('chats').doc(threadId).set({
-      'participant_uids': [uid, peerUid],
-      'participant_names': {uid: 'Én', peerUid: peerName},
+    final ref = backend.firestore.collection('chats').doc(threadId);
+    // Create if needed; don't reorder the immutable participants in legacy threads.
+    try {
+      final existing = await ref.get();
+      if (existing.exists) return;
+    } catch (_) {
+      // Missing docs may not be readable under participant-only rules.
+    }
+    await ref.set({
+      'participant_uids': ([uid, peerUid]..sort()),
+      'participant_names': {peerUid: peerName},
       'created_at': FieldValue.serverTimestamp(),
       'updated_at': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
@@ -58,6 +66,7 @@ class RemoteChatStore {
     final uid = backend.uid;
     if (!backend.isAvailable || uid == null) return const Stream.empty();
     return backend.firestore.collection('chats').doc(threadId).collection('messages')
+        .where('created_at', isGreaterThan: Timestamp.fromDate(DateTime.now().subtract(const Duration(days: 30))))
         .orderBy('created_at')
         .snapshots()
         .map((snapshot) => snapshot.docs.map((doc) {
@@ -75,3 +84,4 @@ class RemoteChatStore {
         }).toList());
   }
 }
+

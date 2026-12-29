@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'sanctions_store.dart';
 import 'workflow_store.dart';
 import 'firebase_backend.dart';
+import 'availability_store.dart';
 
 class LocalMarketplaceStore {
   static const requestsKey = 'provider_requests';
@@ -81,11 +82,34 @@ class LocalMarketplaceStore {
     bool isExpress = false,
     int? listedPrice,
   }) async {
+    return (await createRequests(
+      service: service, address: address, dates: [dateTime], note: note,
+      laundryAndIroning: laundryAndIroning, serviceOptions: serviceOptions,
+      areaSqm: areaSqm, durationMinutes: durationMinutes, isExpress: isExpress,
+      listedPrice: listedPrice,
+    )).single;
+  }
+
+  static Future<List<String>> createRequests({
+    required String service,
+    required String address,
+    required List<DateTime> dates,
+    required String note,
+    required bool laundryAndIroning,
+    List<String> serviceOptions = const [],
+    int? areaSqm,
+    int durationMinutes = 60,
+    bool isExpress = false,
+    int? listedPrice,
+  }) async {
+    if (dates.isEmpty || dates.length > 366 || (isExpress && dates.length != 1)) {
+      throw StateError('Válassz érvényes dátumokat.');
+    }
     final now = DateTime.now();
     if (isExpress && (listedPrice == null || listedPrice <= 0)) {
       throw StateError('Adj meg pozitív munkadíjat forintban.');
     }
-    if (isExpress && (dateTime.isBefore(now.add(const Duration(hours: 1))) || dateTime.isAfter(now.add(const Duration(hours: 72))))) {
+    if (isExpress && dates.any((dateTime) => dateTime.isBefore(now.add(const Duration(hours: 1))) || dateTime.isAfter(now.add(const Duration(hours: 72))))) {
       throw StateError('Az expressz rendelés kezdése 1–72 órán belül lehet.');
     }
     final prefs = await SharedPreferences.getInstance();
@@ -95,7 +119,9 @@ class LocalMarketplaceStore {
       lastName,
       firstName,
     ].where((part) => part.trim().isNotEmpty).join(' ');
-    final id = 'R${DateTime.now().millisecondsSinceEpoch}';
+    final records = <Map<String, dynamic>>[];
+    for (final dateTime in dates.toSet()) {
+    final id = 'R${now.microsecondsSinceEpoch}-${records.length}';
     final date =
         '${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')}';
     final time =
@@ -107,6 +133,7 @@ class LocalMarketplaceStore {
       'service': service,
       'customer': customerName.isEmpty ? 'Megrendelő' : customerName,
       'customer_first_name': firstName,
+      if (FirebaseBackend.instance.uid != null) 'customer_uid': FirebaseBackend.instance.uid,
       'customer_id': prefs.getString('registration_phone'),
       'duration_minutes': durationMinutes,
       if (areaSqm != null) 'area_sqm': areaSqm,
@@ -138,19 +165,19 @@ class LocalMarketplaceStore {
       if (isExpress) 'sos_expires_at': dateTime.toIso8601String(),
       'created_at': DateTime.now().toIso8601String(),
     };
-    final requests = await _allRequests();
-    await FirebaseBackend.instance.createRequest(request);
-    requests.insert(0, request);
+      records.add(request);
+    }
+    await FirebaseBackend.instance.createRequests(records);
+    final requests = await _read(requestsKey);
+    requests.insertAll(0, records);
     await _write(requestsKey, requests);
-
     final orders = await _read(customerOrdersKey);
-    orders.insert(0, {
-      ...request,
-      'title': service,
+    orders.insertAll(0, records.map((request) => {
+      ...request, 'title': service,
       'status': isExpress ? 'Expressz rendelés közzétéve' : 'Függőben',
-    });
+    }));
     await _write(customerOrdersKey, orders);
-    return id;
+    return records.map((request) => request['id'] as String).toList();
   }
 
   /// Sürgős, bármely szolgáltatáskategóriára feladható kérés.
@@ -277,27 +304,82 @@ class LocalMarketplaceStore {
     await FirebaseBackend.instance.deleteRequest(requestId);
   }
 
+  static bool pendingOrder(Map<String, dynamic> order) =>
+      const ['pending', 'offered', 'Függőben', 'Expressz rendelés közzétéve'].contains(order['status']);
+
+  static Future<void> updatePendingRequest({
+    required String requestId, required String service, required String address,
+    required String note, required DateTime dateTime, required int durationMinutes,
+    required bool isExpress, required int? listedPrice, required List<String> serviceOptions,
+    required int? areaSqm, required bool laundryAndIroning,
+  }) async {
+    final requests = await _allRequests();
+    final index = requests.indexWhere((r) => r['request_id'] == requestId);
+    final orders = await _read(customerOrdersKey);
+    final own = orders.indexWhere((r) => r['request_id'] == requestId);
+    if (index < 0 || own < 0 || !pendingOrder(requests[index]) || !pendingOrder(orders[own])) {
+      throw StateError('Az elfogadott vagy lezárt rendelés már nem módosítható.');
+    }
+    final now = DateTime.now();
+    if (!dateTime.isAfter(now) || durationMinutes <= 0 ||
+        (isExpress && ((listedPrice ?? 0) <= 0 || dateTime.isBefore(now.add(const Duration(hours: 1))) || dateTime.isAfter(now.add(const Duration(hours: 72)))))) {
+      throw StateError('Érvénytelen rendelési adatok.');
+    }
+    final patch = <String, dynamic>{
+      'service': service, 'address': address, 'note': note,
+      'date': dateTime.toIso8601String().split('T').first,
+      'time': '${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}',
+      'duration_minutes': durationMinutes, 'area_sqm': areaSqm,
+      'service_options': serviceOptions, 'laundry_and_ironing': laundryAndIroning,
+      'status': 'pending', 'revision': now.microsecondsSinceEpoch,
+      if (isExpress) ...{
+        'price': listedPrice, 'listed_price': listedPrice,
+        'sos_expires_at': dateTime.toIso8601String(),
+        'sos_arrival_within_hours': ((dateTime.difference(now).inMinutes + 59) ~/ 60).clamp(1,72),
+      },
+    };
+    await FirebaseBackend.instance.editPendingRequest(requestId, patch);
+    requests[index] = {...requests[index], ...patch};
+    orders[own] = {...orders[own], ...patch, 'title': service,
+      'status': isExpress ? 'Expressz rendelés közzétéve' : 'Függőben'};
+    await _write(requestsKey, requests);
+    await _write(customerOrdersKey, orders);
+  }
+
+  static Future<void> deletePendingRequest(String requestId) async {
+    final orders = await _read(customerOrdersKey);
+    final item = orders.where((r) => r['request_id'] == requestId).firstOrNull;
+    if (item == null || !pendingOrder(item)) {
+      throw StateError('Az elfogadott rendelést lemondani lehet.');
+    }
+    await FirebaseBackend.instance.deletePendingRequest(requestId);
+    final requests = await _read(requestsKey);
+    requests.removeWhere((r) => r['request_id'] == requestId);
+    orders.removeWhere((r) => r['request_id'] == requestId);
+    await _write(requestsKey, requests);
+    await _write(customerOrdersKey, orders);
+  }
+
   static Future<List<Map<String, dynamic>>> offersFor(String requestId) async {
     final local = await _read(offersKey);
     final remote = await FirebaseBackend.instance.offersForRequest(requestId);
-    if (remote.isEmpty) {
-      return local.where((item) => item['request_id'].toString() == requestId).toList();
-    }
     final merged = <String, Map<String, dynamic>>{};
     for (final item in [...local, ...remote]) {
       merged[item['id']?.toString() ?? ''] = item;
     }
-    final result = merged.values.where((item) => item['request_id'].toString() == requestId).toList();
-    await _write(offersKey, result);
+    final order = (await _read(customerOrdersKey)).where((r) => r['request_id'] == requestId).firstOrNull;
+    final result = merged.values.where((item) => item['request_id'].toString() == requestId &&
+        item['request_revision'] == order?['revision']).toList();
+    await _write(offersKey, merged.values.toList());
     return result;
   }
 
   static Future<List<Map<String, dynamic>>> _allRequests() async {
     final local = await _read(requestsKey);
     final remote = await FirebaseBackend.instance.openRequests();
-    if (remote.isEmpty) return local;
+    if (remote == null) return local;
     final merged = <String, Map<String, dynamic>>{};
-    for (final item in [...local, ...remote]) {
+    for (final item in [...local.where((r) => r['customer_uid'] == null), ...remote]) {
       final id = (item['request_id'] ?? item['id']).toString();
       if (id.isNotEmpty) merged[id] = item;
     }
@@ -313,6 +395,11 @@ class LocalMarketplaceStore {
       throw StateError(
         'A korábbi expressz rendelésnél történt meg nem jelenés miatt ${until?.toLocal().toString().split(' ').first ?? ''}-ig nem vállalhatsz expressz rendelést.',
       );
+    }
+    final prefsForAvailability = await SharedPreferences.getInstance();
+    final serviceForAvailability = (await _providerServices()).where((s) => _serviceKey(s['name']) == _serviceKey(request['service'])).firstOrNull;
+    if (serviceForAvailability == null || !_availableFor(prefsForAvailability, serviceForAvailability, request)) {
+      throw StateError('Ezen az időponton nem vagy elérhető.');
     }
     final expiresAt = DateTime.tryParse(request['sos_expires_at']?.toString() ?? '');
     if (expiresAt == null || !DateTime.now().isBefore(expiresAt)) {
@@ -523,6 +610,25 @@ class LocalMarketplaceStore {
         .any((value) => DateTime(value.year, value.month, value.day) == key);
   }
 
+  static bool _availableFor(SharedPreferences prefs, Map<String, dynamic> service, Map<String, dynamic> request) {
+    final date = DateTime.tryParse(request['date']?.toString() ?? '');
+    if (date == null) return true;
+    final key = AvailabilityStore.dayKey(date);
+    final override = AvailabilityStore.read(prefs)[key];
+    final duration = int.tryParse(request['duration_minutes']?.toString() ?? '') ?? 60;
+    if (override != null) return AvailabilityStore.contains(override, request['time']?.toString(), duration);
+    if (_hasCustomDate(service, date)) return true;
+    final holiday = _isHungarianPublicHoliday(date);
+    if (holiday && !(prefs.getBool('provider_holidays') ?? false)) return false;
+    final period = holiday ? 'holiday' : date.weekday == DateTime.saturday ? 'sat'
+      : date.weekday == DateTime.sunday ? 'sun' : 'wd';
+    final from = prefs.getString('provider_${period}_from');
+    final to = prefs.getString('provider_${period}_to');
+    if (from != null && to != null) return AvailabilityStore.contains('$from–$to', request['time']?.toString(), duration);
+    if (prefs.getBool('provider_${period}_configured') == true) return false;
+    return true;
+  }
+
   static bool _isOpenRequest(Map<String, dynamic> request) =>
       const ['pending', 'offered'].contains(request['status']) &&
       !isResponseExpired(request);
@@ -532,7 +638,6 @@ class LocalMarketplaceStore {
     final requests = await _allRequests();
     final prefs = await SharedPreferences.getInstance();
     final ownId = prefs.getString('registration_phone');
-    final worksOnHolidays = prefs.getBool('provider_holidays') ?? false;
     final ownOrders = await _read(customerOrdersKey);
     return requests.where((request) {
       final service = services
@@ -543,13 +648,10 @@ class LocalMarketplaceStore {
           .firstOrNull;
       return !isOwnRequest(request, ownId, ownOrders) &&
           service != null &&
-          (() {
-            final date = DateTime.tryParse(request['date']?.toString() ?? '');
-            if (date == null || !_isHungarianPublicHoliday(date)) return true;
-            return worksOnHolidays || _hasCustomDate(service, date);
-          })() &&
+          _availableFor(prefs, service, request) &&
           _providerMatchesRequestOptions(service, request) &&
-          _isOpenRequest(request);
+          _isOpenRequest(request) &&
+          (request['is_sos'] != true || (request['listed_price'] is int && request['listed_price'] > 0));
     }).toList();
   }
 
@@ -594,6 +696,7 @@ class LocalMarketplaceStore {
     if (providerService == null) {
       return 'Erre a szolgáltatásra nincs aktív szolgáltatásod.';
     }
+    if (!_availableFor(ownershipPrefs, providerService, current)) return 'Ezen az időponton nem vagy elérhető.';
     if (!_providerMatchesRequestOptions(providerService, current)) {
       return 'A megrendelő olyan kiegészítő szolgáltatást kér, amelyet nem jelöltél vállalhatónak.';
     }
@@ -659,8 +762,10 @@ class LocalMarketplaceStore {
           item['status'] == 'pending',
     );
     final newOffer = <String, dynamic>{
-      'id': 'O${DateTime.now().millisecondsSinceEpoch}',
+      'id': FirebaseBackend.instance.uid == null ? 'O${DateTime.now().microsecondsSinceEpoch}' : 'O_${requestId}_${FirebaseBackend.instance.uid}',
       'request_id': requestId,
+      'request_revision': request['revision'],
+      if (FirebaseBackend.instance.uid != null) 'provider_uid': FirebaseBackend.instance.uid,
       'service': request['service'],
       'provider_name': resolvedProviderName,
       'provider_first_name': providerName == null ? firstName : null,
@@ -691,9 +796,9 @@ class LocalMarketplaceStore {
       'status': 'pending',
       'created_at': DateTime.now().toIso8601String(),
     };
+    await FirebaseBackend.instance.saveOffer(newOffer);
     offers.insert(0, newOffer);
     await _write(offersKey, offers);
-    await FirebaseBackend.instance.saveOffer(newOffer);
     await updateRequestStatus(requestId, 'offered');
     await WorkflowStore.enqueue(
       requestId,
@@ -707,6 +812,7 @@ class LocalMarketplaceStore {
     final offers = await _read(offersKey);
     final index = offers.indexWhere((item) => item['id'].toString() == offerId);
     if (index < 0) return;
+    await FirebaseBackend.instance.rejectOffer(offerId);
     offers[index]['status'] = 'rejected';
     await _write(offersKey, offers);
   }
@@ -739,13 +845,13 @@ class LocalMarketplaceStore {
     if (savedOffer == null || savedOffer['status'] != 'pending')
       throw StateError('Ez az ajánlat már nem fogadható el.');
     offer = savedOffer;
-    final requests = await _read(requestsKey);
+    final requests = await _allRequests();
     final request = requests
         .where(
           (item) => (item['request_id'] ?? item['id']).toString() == requestId,
         )
         .firstOrNull;
-    if (request == null || !_isOpenRequest(request))
+    if (request == null || !_isOpenRequest(request) || request['revision'] != offer['request_revision'])
       throw StateError('A megrendelés már lezárult vagy lejárt.');
     final prefsForOwner = await SharedPreferences.getInstance();
     final customerId =
@@ -755,6 +861,7 @@ class LocalMarketplaceStore {
     if (providerId != null && providerId.isNotEmpty && providerId == customerId)
       throw StateError('A saját megrendelésedet nem vállalhatod el.');
     await WorkflowStore.checkConflict({...request, ...offer});
+    final remoteOrder = await FirebaseBackend.instance.acceptOffer(requestId, offerId);
     for (final item in offers) {
       if (item['request_id'] == requestId)
         item['status'] = item['id'].toString() == offerId
@@ -763,8 +870,8 @@ class LocalMarketplaceStore {
     }
     await _write(offersKey, offers);
 
-    final acceptedOrder = <String, dynamic>{
-      if (request != null) ...request,
+    final acceptedOrder = remoteOrder ?? <String, dynamic>{
+      ...request,
       ...offer,
       'provider': offer['provider_name'],
       'status': 'Elfogadva',
@@ -789,7 +896,7 @@ class LocalMarketplaceStore {
     );
     providerOrders.insert(0, acceptedOrder);
     await _write(providerOrdersKey, providerOrders);
-    await FirebaseBackend.instance.saveOrder(acceptedOrder);
+    if (remoteOrder == null) await FirebaseBackend.instance.saveOrder(acceptedOrder);
     await updateRequestStatus(requestId, 'accepted');
     await WorkflowStore.reconcileReminders(acceptedOrder);
     await WorkflowStore.enqueue(
@@ -838,16 +945,27 @@ class LocalMarketplaceStore {
     final prefs = await SharedPreferences.getInstance();
     final phone = prefs.getString('registration_phone');
     final uid = FirebaseBackend.instance.uid;
-    final matching = remote.where((item) => provider
-        ? item['provider_uid'] == uid || item['provider_id'] == phone
-        : item['customer_uid'] == uid || item['customer_id'] == phone);
+    final role = provider ? 'provider' : 'customer';
+    bool matches(Map<String, dynamic> item) {
+      final owner = item['${role}_uid'];
+      if (owner != null && uid != null) return owner == uid;
+      return phone != null && phone.isNotEmpty && item['${role}_id'] == phone;
+    }
+    final matching = remote.where(matches);
+    final pendingRemote = provider ? <Map<String, dynamic>>[] : await FirebaseBackend.instance.ownRequests();
     final merged = <String, Map<String, dynamic>>{};
-    for (final item in [...local, ...matching]) {
+    for (final item in [...local.where((item) => uid == null || matches(item) || (item['${role}_uid'] == null && item['${role}_id'] == null)), ...pendingRemote, ...matching]) {
       merged[(item['request_id'] ?? item['id']).toString()] = item;
     }
     final result = merged.values.toList();
     await _write(key, result);
     return result;
+  }
+
+  static Future<int> pendingOfferCount() async {
+    final orders = (await customerOrders()).where(pendingOrder).toList();
+    final offers = await Future.wait(orders.map((order) => offersFor((order['request_id'] ?? order['id']).toString())));
+    return offers.expand((items) => items).where((item) => item['status'] == 'pending').length;
   }
 
   static Future<List<Map<String, dynamic>>> customerOrders() => _orders(customerOrdersKey, false);
@@ -948,3 +1066,4 @@ class LocalMarketplaceStore {
     }
   }
 }
+

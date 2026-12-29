@@ -4,6 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme.dart';
 import '../services/account_store.dart';
 import 'profile_info_screen.dart';
+import 'phone_number_screen.dart';
+import '../services/account_auth.dart';
+import '../services/pin_security.dart';
 
 class SplashLoginScreen extends StatefulWidget {
   const SplashLoginScreen({super.key});
@@ -28,7 +31,12 @@ class _SplashLoginScreenState extends State<SplashLoginScreen> {
     final role = prefs.getString('active_role');
 
     if (!mounted) return;
-    if (!deleted && sessionActive && (role == 'customer' || role == 'provider')) {
+    if (!deleted && sessionActive && AccountAuth.phoneVerified && (role == 'customer' || role == 'provider')) {
+      if (!await PinSecurity.confirm(context, login: true)) {
+        if (mounted) setState(() => _checkingSession = false);
+        return;
+      }
+      if (!mounted) return;
       Navigator.pushReplacementNamed(
         context,
         role == 'provider' ? '/provider/profile' : '/customer/profile',
@@ -42,9 +50,11 @@ class _SplashLoginScreenState extends State<SplashLoginScreen> {
     final prefs = await SharedPreferences.getInstance();
     final registered = prefs.getBool('registration_complete') ?? false;
     final role = prefs.getString('active_role');
-    await prefs.setBool('session_active', true);
     if (!context.mounted) return;
-    if (registered) {
+    if (registered && AccountAuth.phoneVerified) {
+      if (!await PinSecurity.confirm(context, login: true) || !context.mounted) return;
+      await prefs.setBool('session_active', true);
+      if (!context.mounted) return;
       Navigator.pushNamedAndRemoveUntil(
         context,
         role == 'provider'
@@ -129,6 +139,10 @@ class _SplashLoginScreenState extends State<SplashLoginScreen> {
                     label: const Text('Kezdés'),
                   ),
                 ),
+                TextButton(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PhoneNumberScreen(login: true))),
+                  child: const Text('Már van fiókom', style: TextStyle(color: Colors.white)),
+                ),
               ],
             ),
           ),
@@ -137,3 +151,4 @@ class _SplashLoginScreenState extends State<SplashLoginScreen> {
     );
   }
 }
+

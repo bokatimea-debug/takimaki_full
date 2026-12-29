@@ -44,7 +44,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Takimaki_UI_Before_1.0.26
+          name: Takimaki_UI_Before_1.0.28
           path: artifacts/ui-before
           if-no-files-found: warn
           retention-days: 14
@@ -81,16 +81,23 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Takimaki_UI_Check_1.0.26
+          name: Takimaki_UI_Check_1.0.28
           path: artifacts/ui-check
           if-no-files-found: warn
           retention-days: 14
       - name: Build installable debug APK
         run: flutter build apk --debug
+      - name: Verify debug APK and signing
+        run: |
+          APK=build/app/outputs/flutter-apk/app-debug.apk
+          BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK"
+          "$BT/aapt" dump badging "$APK" | head -5
+          sha256sum "$APK"
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Takimaki_Debug_1.0.26
+          name: Takimaki_Debug_1.0.28
           path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 14
       - name: Detect persistent test signing key
@@ -126,6 +133,7 @@ jobs:
         if: steps.signing.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Takimaki_Teszt_1.0.26
+          name: Takimaki_Teszt_1.0.28
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
+

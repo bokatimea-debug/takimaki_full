@@ -96,17 +96,16 @@ class FirebaseBackend {
     } catch (_) {}
   }
 
-  Future<void> createRequest(Map<String, dynamic> request) async {
+  Future<void> createRequest(Map<String, dynamic> request) => createRequests([request]);
+
+  Future<void> createRequests(List<Map<String, dynamic>> requests) async {
     if (!_available || uid == null) {
-      if (request['is_sos'] == true && Firebase.apps.isNotEmpty) {
-        throw StateError('A közzétételhez kapcsolódj újra a szerverhez.');
-      }
+      if (Firebase.apps.isNotEmpty) throw StateError('A mentéshez kapcsolódj a szerverhez.');
       return;
     }
-    final id = request['id']?.toString();
-    if (id == null || id.isEmpty) return;
-    try {
-      await firestore.collection('requests').doc(id).set({
+    final batch = firestore.batch();
+    for (final request in requests) {
+      batch.set(firestore.collection('requests').doc(request['id'].toString()), {
         ...request,
         if (request['is_sos'] == true)
           'claim_until': Timestamp.fromDate(DateTime.parse(request['sos_expires_at'] as String)),
@@ -114,11 +113,43 @@ class FirebaseBackend {
         'updated_at': FieldValue.serverTimestamp(),
         'created_at_server': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
-    } on FirebaseException catch (error) {
-      if (request['is_sos'] == true) {
-        throw StateError('Az expressz rendelés mentése sikertelen (${error.code}).');
-      }
     }
+    try {
+      await batch.commit();
+    } on FirebaseException catch (error) {
+      throw StateError('A rendelés mentése sikertelen (${error.code}).');
+    }
+  }
+
+  Future<void> editPendingRequest(String id, Map<String, dynamic> patch) async {
+    if (!_available) return;
+    await firestore.runTransaction((transaction) async {
+      final ref = firestore.collection('requests').doc(id);
+      final current = (await transaction.get(ref)).data();
+      if (current == null || current['customer_uid'] != uid ||
+          !const ['pending', 'offered'].contains(current['status'])) {
+        throw StateError('A rendelés már nem módosítható.');
+      }
+      transaction.update(ref, {
+        ...patch,
+        if (current['is_sos'] == true)
+          'claim_until': Timestamp.fromDate(DateTime.parse(patch['sos_expires_at'] as String)),
+        'updated_at': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  Future<void> deletePendingRequest(String id) async {
+    if (!_available) return;
+    await firestore.runTransaction((transaction) async {
+      final ref = firestore.collection('requests').doc(id);
+      final current = (await transaction.get(ref)).data();
+      if (current == null || current['customer_uid'] != uid ||
+          !const ['pending', 'offered'].contains(current['status'])) {
+        throw StateError('A rendelés már nem törölhető.');
+      }
+      transaction.delete(ref);
+    });
   }
 
   Future<void> deleteRequest(String requestId) async {
@@ -138,12 +169,47 @@ class FirebaseBackend {
         'provider_uid': uid,
         'updated_at': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
-    } catch (_) {}
+    } on FirebaseException catch (error) { throw StateError('Az ajánlat mentése sikertelen (${error.code}).'); }
+  }
+
+  Future<Map<String, dynamic>?> acceptOffer(String requestId, String offerId) async {
+    if (!_available || uid == null) return null;
+    try {
+      return await firestore.runTransaction((transaction) async {
+        final requestRef = firestore.collection('requests').doc(requestId);
+        final offerRef = firestore.collection('offers').doc(offerId);
+        final request = (await transaction.get(requestRef)).data();
+        final offer = (await transaction.get(offerRef)).data();
+        if (request == null || offer == null || request['customer_uid'] != uid ||
+            request['is_sos'] == true || !const ['pending','offered'].contains(request['status']) ||
+            offer['request_id'] != requestId || offer['status'] != 'pending' ||
+            request['revision'] != offer['request_revision'] ||
+            offer['provider_uid'] == uid || offer['provider_uid'] == null) {
+          throw StateError('Ez az ajánlat már nem érvényes.');
+        }
+        final accepted = <String, dynamic>{
+          ...request, ...offer, 'id': requestId, 'request_id': requestId,
+          'customer_uid': uid, 'provider_uid': offer['provider_uid'],
+          'provider': offer['provider_name'], 'status': 'Elfogadva',
+          'updated_at': FieldValue.serverTimestamp(),
+        };
+        transaction.update(requestRef, {'status': 'accepted', 'updated_at': FieldValue.serverTimestamp()});
+        transaction.set(firestore.collection('orders').doc(requestId), accepted);
+        return {...accepted, 'updated_at': DateTime.now().toIso8601String()};
+      });
+    } on FirebaseException catch (error) {
+      throw StateError('Az ajánlat elfogadása sikertelen (${error.code}).');
+    }
+  }
+
+  Future<void> rejectOffer(String id) async {
+    if (!_available) return;
+    await firestore.collection('offers').doc(id).update({'status': 'rejected'});
   }
 
   Future<void> saveOrder(Map<String, dynamic> order) async {
     if (!_available || uid == null) return;
-    final id = order['id']?.toString() ?? order['request_id']?.toString();
+    final id = order['request_id']?.toString() ?? order['id']?.toString();
     if (id == null || id.isEmpty) return;
     try {
       await firestore.collection('orders').doc(id).set({
@@ -153,19 +219,19 @@ class FirebaseBackend {
     } catch (_) {}
   }
 
-  Future<List<Map<String, dynamic>>> openRequests() async {
-    if (!_available) return [];
+  Future<List<Map<String, dynamic>>?> openRequests() async {
+    if (!_available) return null;
     try {
       final snapshot = await firestore
           .collection('requests')
           .where('status', whereIn: const ['pending', 'offered'])
           .limit(100)
-          .get();
+          .get(const GetOptions(source: Source.server));
       return snapshot.docs.map((doc) => <String, dynamic>{
         ...doc.data(),
         'id': doc.id,
       }).toList();
-    } catch (_) { return []; }
+    } catch (_) { return null; }
   }
 
   Future<List<Map<String, dynamic>>> offersForRequest(String requestId) async {
@@ -176,6 +242,16 @@ class FirebaseBackend {
           .where('request_id', isEqualTo: requestId)
           .get();
       return snapshot.docs.map((doc) => <String, dynamic>{...doc.data(), 'id': doc.id}).toList();
+    } catch (_) { return []; }
+  }
+
+  Future<List<Map<String, dynamic>>> ownRequests() async {
+    if (!_available || uid == null) return [];
+    try {
+      final snapshot = await firestore.collection('requests').where('customer_uid', isEqualTo: uid).get();
+      return snapshot.docs.where((d) => const ['pending', 'offered'].contains(d.data()['status']))
+        .map((d) => <String, dynamic>{...d.data(), 'id': d.id, 'title': d.data()['service'],
+          'status': d.data()['is_sos'] == true ? 'Expressz rendelés közzétéve' : 'Függőben'}).toList();
     } catch (_) { return []; }
   }
 
@@ -243,3 +319,4 @@ class FirebaseBackend {
     }
   }
 }
+

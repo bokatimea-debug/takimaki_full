@@ -1,3 +1,4 @@
+import '../services/firebase_backend.dart';
 import '../widgets/taki_app_bar.dart';
 
 import "package:flutter/material.dart";
@@ -55,6 +56,8 @@ class _ProviderAddServiceScreenState extends State<ProviderAddServiceScreen> {
         'sat_to',
         'sun_from',
         'sun_to',
+        'holiday_from',
+        'holiday_to',
       ]) {
         final value =
             prefs.getString('provider_$key') ??
@@ -101,12 +104,13 @@ class _ProviderAddServiceScreenState extends State<ProviderAddServiceScreen> {
       _generalHours['${period}_from'] = format(from);
       _generalHours['${period}_to'] = format(to);
       _changedHours.add(period);
+      if (period == 'holiday') _holidays = true;
     });
   }
 
   Widget _generalHoursRow(String period, String label) {
     final enabled = _generalHours['${period}_from'] != null;
-    final isWeekday = period == 'wd';
+    final isWeekday = false;
     return Container(
       margin: const EdgeInsets.only(bottom: 4),
       decoration: BoxDecoration(
@@ -185,6 +189,7 @@ class _ProviderAddServiceScreenState extends State<ProviderAddServiceScreen> {
                         _generalHours.remove('${period}_from');
                         _generalHours.remove('${period}_to');
                         _changedHours.add(period);
+                        if (period == 'holiday') _holidays = false;
                       });
                     }
                   },
@@ -511,6 +516,7 @@ class _ProviderAddServiceScreenState extends State<ProviderAddServiceScreen> {
       if (!await prefs.setBool('provider_holidays', _holidays))
         throw StateError('availability-save-failed');
       if (!saved) throw StateError('service-save-failed');
+      await FirebaseBackend.instance.saveProfile({'provider_services': json.encode(list)});
       if (!mounted) return;
       FocusScope.of(context).unfocus();
       ScaffoldMessenger.of(context)
@@ -936,46 +942,7 @@ class _ProviderAddServiceScreenState extends State<ProviderAddServiceScreen> {
                     _generalHoursRow('wd', 'Hétköznap'),
                     _generalHoursRow('sat', 'Szombat'),
                     _generalHoursRow('sun', 'Vasárnap'),
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 4),
-                      decoration: BoxDecoration(
-                        color: takiYellowSoft,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      constraints: const BoxConstraints(minHeight: 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'Ünnepnap',
-                              style: TextStyle(
-                                color: takiTealDark,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          SizedBox(
-                            width: 156,
-                            child: Text(
-                              _holidays ? 'Igen' : 'Nem',
-                              textAlign: TextAlign.right,
-                              style: const TextStyle(
-                                color: takiMutedText,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Switch.adaptive(
-                            value: _holidays,
-                            onChanged: (value) =>
-                                setState(() => _holidays = value),
-                          ),
-                        ],
-                      ),
-                    ),
+                    _generalHoursRow('holiday', 'Ünnepnap'),
                     const SizedBox(height: 6),
                     OutlinedButton.icon(
                       key: const ValueKey('service-dates'),
@@ -1266,3 +1233,4 @@ class _PriceRuleDialogState extends State<_PriceRuleDialog> {
     );
   }
 }
+

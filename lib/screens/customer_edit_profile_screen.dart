@@ -99,8 +99,9 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
       await FirebaseBackend.instance.saveProfile({
         'role': 'customer',
         'first_name': _firstName,
-        'bio': _bio.text.trim(),
-        'city': _city,
+        'profile_photo_b64': prefs.getString('profile_photo_b64'),
+        'customer_bio': _bio.text.trim(),
+        'customer_city': _city,
       });
       if (!mounted) return;
       Navigator.pop(context, true);
@@ -146,3 +147,4 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
         ),
       );
 }
+
